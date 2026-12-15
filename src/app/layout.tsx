@@ -9,38 +9,16 @@ import { StoreProvider } from "@/context/StoreContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import "./globals.css";
 
-const SITE_TITLE =
-  "Eats&Treats Delhi — Authentic Indian Veg, Non-Veg, Sweets & Drinks";
-const SITE_DESCRIPTION =
-  "Order tandoor-fired Indian classics, royal dum biryani, artisanal sweets, and kulhad drinks directly from our Delhi kitchen.";
-
 export const metadata: Metadata = {
-  title: SITE_TITLE,
-  description: SITE_DESCRIPTION,
-  openGraph: {
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
-    type: "website",
-    siteName: "Eats&Treats",
-    locale: "en_IN",
-    images: [{ url: "/images/biryani.jpg", alt: "Royal dum chicken biryani" }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
-    images: ["/images/biryani.jpg"],
-  },
+  title: "Eats&Treats Delhi — Authentic Indian Veg, Non-Veg, Sweets & Drinks",
+  description:
+    "Order tandoor-fired Indian classics, royal dum biryani, artisanal sweets, and kulhad drinks directly from our Delhi kitchen.",
 };
-
-// Sets the saved theme before first paint to avoid a flash of the wrong theme.
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("eats_treats_theme_v1");document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark");}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning>
+    <html lang="en">
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="preconnect"

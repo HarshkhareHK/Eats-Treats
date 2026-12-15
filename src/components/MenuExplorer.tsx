@@ -57,9 +57,6 @@ export function MenuExplorer() {
     const cards = el.querySelectorAll(".menu-card-item");
     if (cards.length === 0) return;
 
-    // Respect users who prefer reduced motion — leave cards visible, no reveal.
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
     const ctx = gsap.context(() => {
       gsap.fromTo(
         cards,
@@ -79,15 +76,7 @@ export function MenuExplorer() {
       );
     }, gridRef);
 
-    // Failsafe: never leave cards permanently hidden if ScrollTrigger misfires.
-    const failsafe = window.setTimeout(() => {
-      gsap.to(cards, { opacity: 1, y: 0, duration: 0.3 });
-    }, 2500);
-
-    return () => {
-      window.clearTimeout(failsafe);
-      ctx.revert();
-    };
+    return () => ctx.revert();
   }, [activeCategory, dietaryFilter, searchQuery]);
 
   return (
@@ -148,7 +137,6 @@ export function MenuExplorer() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="Search the menu"
                 placeholder="Search biryani, tikka, lassi..."
                 className="w-full rounded-xl border border-white/10 bg-black/50 py-2 pl-9 pr-3 text-xs text-white placeholder:text-stone-500 focus:border-[#FF5500] focus:outline-none"
               />
