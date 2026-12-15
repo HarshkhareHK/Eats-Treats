@@ -31,7 +31,14 @@ const STORAGE_KEYS = {
   SETTINGS: "eats_treats_settings_v1",
   PROMOS: "eats_treats_promos_v1",
   ORDERS: "eats_treats_orders_v1",
+  AUTH: "eats_treats_auth_v1",
 };
+
+export interface AuthUser {
+  email: string;
+  name: string;
+  role: "customer" | "admin";
+}
 
 interface StoreContextValue {
   categories: Category[];
@@ -39,7 +46,11 @@ interface StoreContextValue {
   settings: StoreSettings;
   promoCodes: PromoCode[];
   orders: OrderRecord[];
+  authUser: AuthUser | null;
   isSupabaseLive: boolean;
+  loginUser: (email: string, password: string, name?: string) => Promise<{ ok: boolean; error?: string }>;
+  loginAdmin: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  logout: () => Promise<void>;
   updateSettings: (patch: Partial<StoreSettings>) => void;
   toggleItemAvailability: (itemId: string) => void;
   upsertMenuItem: (item: MenuItem) => void;
@@ -79,6 +90,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [promoCodes, setPromoCodes] = useState<PromoCode[]>(INITIAL_PROMO_CODES);
   const [orders, setOrders] = useState<OrderRecord[]>(INITIAL_DEMO_ORDERS);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
   const supabase = useMemo(() => createClient(), []);
@@ -90,11 +102,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const savedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       const savedPromos = localStorage.getItem(STORAGE_KEYS.PROMOS);
       const savedOrders = localStorage.getItem(STORAGE_KEYS.ORDERS);
+      const savedAuth = localStorage.getItem(STORAGE_KEYS.AUTH);
 
       if (savedMenu) setMenuItems(JSON.parse(savedMenu) as MenuItem[]);
       if (savedSettings) setSettings(JSON.parse(savedSettings) as StoreSettings);
       if (savedPromos) setPromoCodes(JSON.parse(savedPromos) as PromoCode[]);
       if (savedOrders) setOrders(JSON.parse(savedOrders) as OrderRecord[]);
+      if (savedAuth) setAuthUser(JSON.parse(savedAuth) as AuthUser);
     } catch {
       // Fall back to default seed data
     } finally {
@@ -109,10 +123,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
       localStorage.setItem(STORAGE_KEYS.PROMOS, JSON.stringify(promoCodes));
       localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
+      if (authUser) {
+        localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(authUser));
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.AUTH);
+      }
     } catch {
       // Ignore storage quota errors
     }
-  }, [hydrated, menuItems, settings, promoCodes, orders]);
+  }, [hydrated, menuItems, settings, promoCodes, orders, authUser]);
 
   // Optional Supabase Realtime subscription when configured
   useEffect(() => {
@@ -200,6 +219,86 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [orders]
   );
 
+  const loginUser = useCallback(
+    async (
+      email: string,
+      password: string,
+      name?: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !password.trim()) {
+        return { ok: false, error: "Email and password are required." };
+      }
+      if (supabase) {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (error) {
+          return { ok: false, error: error.message };
+        }
+        setAuthUser({
+          email: data.user?.email ?? cleanEmail,
+          name: name?.trim() || cleanEmail.split("@")[0],
+          role: "customer",
+        });
+        return { ok: true };
+      }
+      setAuthUser({
+        email: cleanEmail,
+        name: name?.trim() || cleanEmail.split("@")[0],
+        role: "customer",
+      });
+      return { ok: true };
+    },
+    [supabase]
+  );
+
+  const loginAdmin = useCallback(
+    async (
+      email: string,
+      password: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const cleanEmail = email.trim().toLowerCase();
+      if (
+        cleanEmail === "admin@eatsandtreats.in" &&
+        password === "admin123"
+      ) {
+        setAuthUser({
+          email: cleanEmail,
+          name: "Kitchen Admin",
+          role: "admin",
+        });
+        return { ok: true };
+      }
+      if (supabase) {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (error) return { ok: false, error: error.message };
+        setAuthUser({
+          email: data.user?.email ?? cleanEmail,
+          name: "Kitchen Admin",
+          role: "admin",
+        });
+        return { ok: true };
+      }
+      return {
+        ok: false,
+        error: "Invalid admin credentials. Demo: admin@eatsandtreats.in / admin123",
+      };
+    },
+    [supabase]
+  );
+
+  const logout = useCallback(async () => {
+    if (supabase) {
+      await supabase.auth.signOut().catch(() => {});
+    }
+    setAuthUser(null);
+  }, [supabase]);
+
   const value = useMemo(
     () => ({
       categories,
@@ -207,7 +306,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       settings,
       promoCodes,
       orders,
+      authUser,
       isSupabaseLive,
+      loginUser,
+      loginAdmin,
+      logout,
       updateSettings,
       toggleItemAvailability,
       upsertMenuItem,
@@ -222,7 +325,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       settings,
       promoCodes,
       orders,
+      authUser,
       isSupabaseLive,
+      loginUser,
+      loginAdmin,
+      logout,
       updateSettings,
       toggleItemAvailability,
       upsertMenuItem,

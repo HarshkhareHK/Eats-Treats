@@ -8,7 +8,7 @@ import { useTheme } from "@/context/ThemeContext";
 
 export function Navbar() {
   const { totalItems, openCart } = useCart();
-  const { settings } = useStore();
+  const { settings, authUser } = useStore();
   const { theme, toggleTheme } = useTheme();
 
   return (
@@ -51,6 +51,9 @@ export function Navbar() {
           </Link>
           <Link href="/admin" className="transition hover:text-white">
             Admin
+          </Link>
+          <Link href="/login" className="transition hover:text-white">
+            {authUser ? authUser.name : "Login"}
           </Link>
           <button
             type="button"

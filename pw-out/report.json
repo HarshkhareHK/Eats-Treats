@@ -1,0 +1,33 @@
+{
+  "base": "http://localhost:3005",
+  "steps": [
+    "Loading home page…",
+    "Home status: 200",
+    "Title: \"Eats&Treats Delhi — Authentic Indian Veg, Non-Veg, Sweets & Drinks\"",
+    "<h1> count on home: 1",
+    "\"Order Now\" visible: true",
+    "Menu \"Add\" buttons found: 16",
+    "Navbar cart after add: \"Cart (1)\"",
+    "Cards after searching 'biryani': 1",
+    "Empty-state shown for bad search: true",
+    "Checkout control in drawer: 2",
+    "Route /checkout → 200",
+    "Route /orders → 200",
+    "Route /admin → 200",
+    "Route /cart → 200",
+    "Theme toggle changed <html> class: false (before=\"lenis\" after=\"lenis\")",
+    "Mobile: loading home…",
+    "Mobile horizontal overflow (px): 0"
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [
+    "[desktop] GET http://localhost:3005/videos/hero.mp4 — net::ERR_ABORTED",
+    "[desktop] GET http://localhost:3005/videos/hero.mp4 — net::ERR_ABORTED",
+    "[mobile] GET http://localhost:3005/videos/hero.mp4 — net::ERR_ABORTED"
+  ],
+  "brokenImages": [],
+  "findings": [
+    "Theme toggle did not change <html> class — light mode may be non-functional."
+  ]
+}

@@ -39,6 +39,7 @@ export default function AdminPage() {
     settings,
     promoCodes,
     orders,
+    authUser,
     updateSettings,
     toggleItemAvailability,
     upsertMenuItem,
@@ -47,6 +48,7 @@ export default function AdminPage() {
   } = useStore();
 
   const [unlocked, setUnlocked] = useState(false);
+  const isAdminAuthed = unlocked || authUser?.role === "admin";
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
   const [activeTab, setActiveTab] = useState<AdminTab>("queue");
@@ -121,7 +123,7 @@ export default function AdminPage() {
     setPromoCodeInput("");
   };
 
-  if (!unlocked) {
+  if (!isAdminAuthed) {
     return (
       <div className="mx-auto max-w-md px-4 py-20">
         <form
