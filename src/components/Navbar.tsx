@@ -49,9 +49,11 @@ export function Navbar() {
           <Link href="/orders" className="transition hover:text-white">
             Orders
           </Link>
-          <Link href="/admin" className="transition hover:text-white">
-            Admin
-          </Link>
+          {authUser?.role === "admin" && (
+            <Link href="/admin" className="transition hover:text-white">
+              Admin
+            </Link>
+          )}
           <Link href="/login" className="transition hover:text-white">
             {authUser ? authUser.name : "Login"}
           </Link>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import {
   Bell,
   Check,
@@ -47,11 +48,14 @@ export default function AdminPage() {
     updateOrderStatus,
   } = useStore();
 
-  const [unlocked, setUnlocked] = useState(false);
-  const isAdminAuthed = unlocked || authUser?.role === "admin";
-  const [pinInput, setPinInput] = useState("");
-  const [pinError, setPinError] = useState("");
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<AdminTab>("queue");
+
+  useEffect(() => {
+    if (authUser?.role !== "admin") {
+      router.replace(authUser ? "/" : "/login");
+    }
+  }, [authUser, router]);
 
   // New/Edit Dish Form
   const [dishName, setDishName] = useState("");
@@ -66,18 +70,6 @@ export default function AdminPage() {
   const [promoCodeInput, setPromoCodeInput] = useState("");
   const [promoType, setPromoType] = useState<"percent" | "flat">("percent");
   const [promoVal, setPromoVal] = useState("15");
-
-  const expectedPin = process.env.NEXT_PUBLIC_ADMIN_PIN || "1234";
-
-  const handleUnlock = (e: FormEvent) => {
-    e.preventDefault();
-    if (pinInput.trim() === expectedPin) {
-      setUnlocked(true);
-      setPinError("");
-    } else {
-      setPinError("Incorrect staff PIN. (Demo PIN: 1234)");
-    }
-  };
 
   const handleAddDish = (e: FormEvent) => {
     e.preventDefault();
@@ -123,43 +115,8 @@ export default function AdminPage() {
     setPromoCodeInput("");
   };
 
-  if (!isAdminAuthed) {
-    return (
-      <div className="mx-auto max-w-md px-4 py-20">
-        <form
-          onSubmit={handleUnlock}
-          className="rounded-3xl border border-white/10 bg-[#151519] p-8 text-center"
-        >
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FF5500]/15 text-[#FF5500]">
-            <Lock className="h-6 w-6" />
-          </div>
-          <h1 className="mt-4 font-display text-2xl font-bold text-white">
-            Eats&amp;Treats Staff Admin
-          </h1>
-          <p className="mt-1 text-xs text-stone-400">
-            Enter staff PIN to access the live kitchen queue &amp; menu manager.
-            (Demo PIN: <code className="text-amber-400">1234</code>)
-          </p>
-
-          <input
-            type="password"
-            value={pinInput}
-            onChange={(e) => setPinInput(e.target.value)}
-            placeholder="Enter Staff PIN"
-            className="mt-6 w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-center text-sm tracking-widest text-white focus:border-[#FF5500] focus:outline-none"
-          />
-          {pinError && (
-            <p className="mt-2 text-xs text-red-400">{pinError}</p>
-          )}
-          <button
-            type="submit"
-            className="mt-4 w-full rounded-xl bg-[#FF5500] py-3 text-sm font-bold text-white hover:bg-[#ff6a1f]"
-          >
-            Unlock Dashboard
-          </button>
-        </form>
-      </div>
-    );
+  if (authUser?.role !== "admin") {
+    return null;
   }
 
   return (
