@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Check, Minus, Plus, X } from "lucide-react";
+import { useTheme } from "@/context/ThemeContext";
 import type {
   AddonOption,
   MenuItem,
@@ -26,6 +27,8 @@ export function CustomizationModal({
   onClose,
   onConfirm,
 }: CustomizationModalProps) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const [selectedByGroup, setSelectedByGroup] = useState<
     Record<string, string>
   >({});
@@ -101,11 +104,19 @@ export function CustomizationModal({
       data-lenis-prevent
     >
       <div
-        className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-white/15 bg-[#16161A] shadow-2xl sm:rounded-3xl"
+        className={`flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border shadow-2xl sm:rounded-3xl ${
+          isLight
+            ? "border-stone-200 bg-white text-stone-900"
+            : "border-white/15 bg-[#16161A] text-white"
+        }`}
         data-lenis-prevent
       >
         {/* Sticky Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-6 py-4">
+        <div
+          className={`flex items-center justify-between gap-3 border-b px-6 py-4 ${
+            isLight ? "border-stone-200" : "border-white/10"
+          }`}
+        >
           <div className="flex items-center gap-3.5 min-w-0">
             {item.image_url && (
               // eslint-disable-next-line @next/next/no-img-element
@@ -116,7 +127,11 @@ export function CustomizationModal({
               />
             )}
             <div className="min-w-0">
-              <h3 className="truncate font-display text-lg font-bold text-white sm:text-xl">
+              <h3
+                className={`truncate font-display text-lg font-bold sm:text-xl ${
+                  isLight ? "text-stone-900" : "text-white"
+                }`}
+              >
                 {item.name}
               </h3>
               <p className="mt-0.5 text-xs font-semibold text-[#FF5500] tabular-nums">
@@ -146,7 +161,11 @@ export function CustomizationModal({
           {item.customization_groups.map((group) => (
             <div key={group.id}>
               <div className="mb-2.5 flex items-center justify-between">
-                <span className="text-sm font-bold text-white">
+                <span
+                  className={`text-sm font-bold ${
+                    isLight ? "text-stone-900" : "text-white"
+                  }`}
+                >
                   {group.title}
                 </span>
                 {group.required && (
@@ -170,7 +189,11 @@ export function CustomizationModal({
                       }
                       className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm transition ${
                         active
-                          ? "border-[#FF5500] bg-[#FF5500]/10 text-white"
+                          ? isLight
+                            ? "border-[#FF5500] bg-orange-50 text-stone-900"
+                            : "border-[#FF5500] bg-[#FF5500]/15 text-white"
+                          : isLight
+                          ? "border-stone-200 bg-stone-50 text-stone-800 hover:border-stone-300"
                           : "border-white/10 bg-white/5 text-stone-300 hover:border-white/25"
                       }`}
                     >
@@ -203,7 +226,11 @@ export function CustomizationModal({
           {item.addons.length > 0 && (
             <div>
               <div className="mb-2.5 flex items-center justify-between">
-                <span className="text-sm font-bold text-white">
+                <span
+                  className={`text-sm font-bold ${
+                    isLight ? "text-stone-900" : "text-white"
+                  }`}
+                >
                   Optional Add-ons
                 </span>
                 <span className="text-xs text-stone-400">Select any</span>
@@ -218,7 +245,11 @@ export function CustomizationModal({
                       onClick={() => toggleAddon(addon.id)}
                       className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm transition ${
                         checked
-                          ? "border-[#FF5500] bg-[#FF5500]/10 text-white"
+                          ? isLight
+                            ? "border-[#FF5500] bg-orange-50 text-stone-900"
+                            : "border-[#FF5500] bg-[#FF5500]/15 text-white"
+                          : isLight
+                          ? "border-stone-200 bg-stone-50 text-stone-800 hover:border-stone-300"
                           : "border-white/10 bg-white/5 text-stone-300 hover:border-white/25"
                       }`}
                     >
@@ -247,7 +278,9 @@ export function CustomizationModal({
           <div>
             <label
               htmlFor="special-instructions"
-              className="mb-2 block text-sm font-bold text-white"
+              className={`mb-2 block text-sm font-bold ${
+                isLight ? "text-stone-900" : "text-white"
+              }`}
             >
               Special Kitchen Instructions
             </label>
@@ -257,29 +290,49 @@ export function CustomizationModal({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g., Less oil, extra roasted cumin, no onions..."
-              className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder:text-stone-500 focus:border-[#FF5500] focus:outline-none"
+              className={`w-full rounded-xl border px-3.5 py-2.5 text-sm focus:border-[#FF5500] focus:outline-none ${
+                isLight
+                  ? "border-stone-200 bg-stone-50 text-stone-900 placeholder:text-stone-400"
+                  : "border-white/10 bg-black/40 text-white placeholder:text-stone-500"
+              }`}
             />
           </div>
         </div>
 
         {/* Sticky Footer */}
-        <div className="flex items-center justify-between gap-4 border-t border-white/10 bg-[#101013] px-6 py-4">
-          <div className="flex items-center gap-3 rounded-xl border border-white/15 bg-black/40 px-3 py-2">
+        <div
+          className={`flex items-center justify-between gap-4 border-t px-6 py-4 ${
+            isLight
+              ? "border-stone-200 bg-stone-50"
+              : "border-white/10 bg-[#101013]"
+          }`}
+        >
+          <div
+            className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${
+              isLight
+                ? "border-stone-300 bg-white"
+                : "border-white/15 bg-black/40"
+            }`}
+          >
             <button
               type="button"
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-              className="text-stone-300 hover:text-white"
+              className={isLight ? "text-stone-700 hover:text-stone-900" : "text-stone-300 hover:text-white"}
               aria-label="Decrease quantity"
             >
               <Minus className="h-4 w-4" />
             </button>
-            <span className="min-w-5 text-center text-sm font-bold tabular-nums text-white">
+            <span
+              className={`min-w-5 text-center text-sm font-bold tabular-nums ${
+                isLight ? "text-stone-900" : "text-white"
+              }`}
+            >
               {quantity}
             </span>
             <button
               type="button"
               onClick={() => setQuantity((q) => q + 1)}
-              className="text-stone-300 hover:text-white"
+              className={isLight ? "text-stone-700 hover:text-stone-900" : "text-stone-300 hover:text-white"}
               aria-label="Increase quantity"
             >
               <Plus className="h-4 w-4" />

@@ -96,10 +96,14 @@ html[data-theme="light"] .bg-white\/5 {
   background-color: #f5efe6 !important;
 }
 
-html[data-theme="light"] .text-white:not(.bg-\[\#FF5500\]):not(.bg-\[\#FF5500\] *):not(.bg-black\/75):not(.bg-black\/75 *),
+html[data-theme="light"] .text-white,
 html[data-theme="light"] .text-stone-100,
-html[data-theme="light"] .text-stone-200:not(.bg-black\/75):not(.bg-black\/75 *) {
+html[data-theme="light"] .text-stone-200 {
   color: #1c1917 !important;
+}
+
+html[data-theme="light"] .hover\:text-white:hover {
+  color: #ff5500 !important;
 }
 
 html[data-theme="light"] .bg-black\/75 {
@@ -107,6 +111,7 @@ html[data-theme="light"] .bg-black\/75 {
   color: #fafaf9 !important;
 }
 
+html[data-theme="light"] .bg-black\/75 .text-white,
 html[data-theme="light"] .bg-black\/75 .text-stone-200 {
   color: #fafaf9 !important;
 }

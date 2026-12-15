@@ -2,6 +2,7 @@
 
 import { useState, type MouseEvent } from "react";
 import { Check, Flame, Plus, SlidersHorizontal, Star } from "lucide-react";
+import { useCart } from "@/context/CartContext";
 import type { MenuItem } from "@/types/database";
 import { formatINR } from "@/lib/mock-data";
 
@@ -16,8 +17,13 @@ export function TiltMenuCard({
   onCustomize,
   onQuickAdd,
 }: TiltMenuCardProps) {
+  const { items } = useCart();
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50, hovered: false });
   const [justAdded, setJustAdded] = useState(false);
+
+  const cartQty = items
+    .filter((entry) => entry.item.id === item.id)
+    .reduce((sum, entry) => sum + entry.quantity, 0);
 
   const handleQuickAddClick = () => {
     onQuickAdd(item);
@@ -174,7 +180,12 @@ export function TiltMenuCard({
                 {justAdded ? (
                   <>
                     <Check className="h-3.5 w-3.5" />
-                    Added
+                    Added {cartQty > 0 ? `(${cartQty})` : ""}
+                  </>
+                ) : cartQty > 0 ? (
+                  <>
+                    <Plus className="h-3.5 w-3.5" />
+                    In Cart ({cartQty})
                   </>
                 ) : (
                   <>

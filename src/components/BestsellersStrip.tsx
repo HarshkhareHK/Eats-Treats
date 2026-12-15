@@ -15,7 +15,7 @@ gsap.registerPlugin(ScrollTrigger);
 
 export function BestsellersStrip() {
   const { menuItems } = useStore();
-  const { addItem } = useCart();
+  const { items: cartItems, addItem } = useCart();
   const gridRef = useRef<HTMLDivElement>(null);
   const [customizingItem, setCustomizingItem] = useState<MenuItem | null>(null);
   const [addedId, setAddedId] = useState<string | null>(null);
@@ -85,6 +85,9 @@ export function BestsellersStrip() {
         >
           {featured.map((item) => {
             const isAdded = addedId === item.id;
+            const cartQty = cartItems
+              .filter((entry) => entry.item.id === item.id)
+              .reduce((sum, entry) => sum + entry.quantity, 0);
             return (
               <article
                 key={item.id}
@@ -151,7 +154,12 @@ export function BestsellersStrip() {
                     {isAdded ? (
                       <>
                         <Check className="h-3.5 w-3.5" />
-                        Added
+                        Added {cartQty > 0 ? `(${cartQty})` : ""}
+                      </>
+                    ) : cartQty > 0 ? (
+                      <>
+                        <Plus className="h-3.5 w-3.5" />
+                        In Cart ({cartQty})
                       </>
                     ) : (
                       <>
