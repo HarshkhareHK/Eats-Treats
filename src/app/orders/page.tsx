@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Clock, PackageCheck } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
@@ -12,6 +13,26 @@ const STATUS_LABELS: Record<string, string> = {
   delivered: "Delivered",
   cancelled: "Cancelled",
 };
+
+/**
+ * Renders a locale time string only after mount. The server and the browser
+ * can format the same timestamp differently (e.g. "PM" vs "pm"), which caused
+ * a React hydration mismatch — deferring to the client keeps markup consistent.
+ */
+function OrderTime({ iso }: { iso: string }) {
+  const [time, setTime] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTime(
+      new Date(iso).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    );
+  }, [iso]);
+
+  return <span suppressHydrationWarning>{time ?? "—"}</span>;
+}
 
 export default function OrdersPage() {
   const { orders } = useStore();
@@ -46,10 +67,7 @@ export default function OrdersPage() {
               </p>
               <p className="flex items-center gap-1.5 text-xs text-stone-400">
                 <Clock className="h-3.5 w-3.5" />
-                {new Date(order.created_at).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}{" "}
+                <OrderTime iso={order.created_at} />{" "}
                 • {order.fulfillment_type.toUpperCase()}
               </p>
             </div>

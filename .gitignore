@@ -17,6 +17,10 @@ build/
 *.tsbuildinfo
 next-env.d.ts
 
+# Playwright review artifacts
+pw-out/
+pw-review.mjs
+
 # Logs & OS
 npm-debug.log*
 yarn-debug.log*

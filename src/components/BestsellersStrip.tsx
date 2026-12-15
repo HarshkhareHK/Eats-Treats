@@ -29,6 +29,9 @@ export function BestsellersStrip() {
     const cards = el.querySelectorAll(".bestseller-card");
     if (cards.length === 0) return;
 
+    // Respect users who prefer reduced motion — leave cards visible, no reveal.
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
     const ctx = gsap.context(() => {
       gsap.set(cards, { opacity: 0, y: 28 });
       ScrollTrigger.batch(cards, {
@@ -46,7 +49,16 @@ export function BestsellersStrip() {
       });
     }, gridRef);
 
-    return () => ctx.revert();
+    // Failsafe: if ScrollTrigger never fires (misfire / layout race), force the
+    // cards visible so content is never permanently stuck at opacity 0.
+    const failsafe = window.setTimeout(() => {
+      gsap.to(cards, { opacity: 1, y: 0, duration: 0.3 });
+    }, 2500);
+
+    return () => {
+      window.clearTimeout(failsafe);
+      ctx.revert();
+    };
   }, [featured.length]);
 
   const handleQuickAdd = (item: MenuItem) => {
