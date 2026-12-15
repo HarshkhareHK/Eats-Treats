@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Minus, Plus, ShoppingBag, Tag, Trash2, X } from "lucide-react";
 import { useCart } from "@/context/CartContext";
@@ -29,6 +29,15 @@ export function CartDrawer() {
   const { settings } = useStore();
   const [promoInput, setPromoInput] = useState("");
 
+  useEffect(() => {
+    if (!isCartOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isCartOpen]);
+
   if (!isCartOpen) return null;
 
   const belowMinOrder =
@@ -37,7 +46,10 @@ export function CartDrawer() {
     subtotalPaise < settings.min_order_paise;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
+    <div
+      className="fixed inset-0 z-50 flex justify-end overscroll-contain bg-black/70 backdrop-blur-sm"
+      data-lenis-prevent
+    >
       <div className="flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#141418] text-white shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
@@ -84,7 +96,10 @@ export function CartDrawer() {
         </div>
 
         {/* Cart Items */}
-        <div className="flex-1 space-y-3 overflow-y-auto px-6 py-4">
+        <div
+          className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-6 py-4"
+          data-lenis-prevent
+        >
           {items.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center">
               <ShoppingBag className="h-12 w-12 text-stone-600" />

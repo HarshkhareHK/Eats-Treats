@@ -65,7 +65,8 @@ html[data-theme="light"] body {
 
 html[data-theme="light"] .bg-\[\#0F0F11\],
 html[data-theme="light"] .bg-\[\#0F0F11\]\/85,
-html[data-theme="light"] .bg-\[\#0F0F11\]\/90 {
+html[data-theme="light"] .bg-\[\#0F0F11\]\/90,
+html[data-theme="light"] .bg-\[\#101013\] {
   background-color: #faf7f2 !important;
 }
 
@@ -82,7 +83,9 @@ html[data-theme="light"] .bg-\[\#141418\]\/85 {
 html[data-theme="light"] .bg-\[\#151519\],
 html[data-theme="light"] .bg-\[\#16161A\],
 html[data-theme="light"] .bg-\[\#16161B\],
-html[data-theme="light"] .bg-\[\#17171B\] {
+html[data-theme="light"] .bg-\[\#17171B\],
+html[data-theme="light"] .bg-\[\#1B1B20\],
+html[data-theme="light"] .bg-\[\#1b1b20\] {
   background-color: #ffffff !important;
 }
 

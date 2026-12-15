@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Minus, Plus, X } from "lucide-react";
-import type { AddonOption, MenuItem, SelectedOption } from "@/types/database";
+import { Check, Minus, Plus, X } from "lucide-react";
+import type {
+  AddonOption,
+  MenuItem,
+  SelectedOption,
+} from "@/types/database";
 import { formatINR } from "@/lib/mock-data";
 
 interface CustomizationModalProps {
@@ -13,7 +17,7 @@ interface CustomizationModalProps {
     quantity: number;
     selectedOptions: SelectedOption[];
     selectedAddons: AddonOption[];
-    specialInstructions: string;
+    specialInstructions?: string;
   }) => void;
 }
 
@@ -22,29 +26,40 @@ export function CustomizationModal({
   onClose,
   onConfirm,
 }: CustomizationModalProps) {
-  const [selectedByGroup, setSelectedByGroup] = useState<Record<string, string>>({});
+  const [selectedByGroup, setSelectedByGroup] = useState<
+    Record<string, string>
+  >({});
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
-  const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState("");
+  const [quantity, setQuantity] = useState(1);
 
   useEffect(() => {
     if (!item) return;
     const defaults: Record<string, string> = {};
     item.customization_groups.forEach((group) => {
-      if (group.required && group.choices.length > 0) {
+      if (group.choices.length > 0) {
         defaults[group.id] = group.choices[0].id;
       }
     });
     setSelectedByGroup(defaults);
     setSelectedAddonIds([]);
-    setQuantity(1);
     setNotes("");
+    setQuantity(1);
+  }, [item]);
+
+  useEffect(() => {
+    if (!item) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
   }, [item]);
 
   const selectedOptions = useMemo<SelectedOption[]>(() => {
     if (!item) return [];
     const list: SelectedOption[] = [];
-    item.customization_groups.forEach((group) => {
+    for (const group of item.customization_groups) {
       const choiceId = selectedByGroup[group.id];
       const choice = group.choices.find((c) => c.id === choiceId);
       if (choice) {
@@ -56,7 +71,7 @@ export function CustomizationModal({
           priceDeltaPaise: choice.priceDeltaPaise,
         });
       }
-    });
+    }
     return list;
   }, [item, selectedByGroup]);
 
@@ -81,29 +96,53 @@ export function CustomizationModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/15 bg-[#16161A] p-6 text-white shadow-2xl sm:rounded-3xl">
-        <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-[#FF5500]">
-              Customize Your Dish
-            </p>
-            <h3 className="mt-1 font-display text-2xl font-bold text-white">
-              {item.name}
-            </h3>
-            <p className="mt-1 text-xs text-stone-400">{item.description}</p>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center overscroll-contain bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      data-lenis-prevent
+    >
+      <div
+        className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-white/15 bg-[#16161A] shadow-2xl sm:rounded-3xl"
+        data-lenis-prevent
+      >
+        {/* Sticky Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-6 py-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            {item.image_url && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={item.image_url}
+                alt={item.name}
+                className="h-14 w-14 shrink-0 rounded-2xl object-cover border border-white/10"
+              />
+            )}
+            <div className="min-w-0">
+              <h3 className="truncate font-display text-lg font-bold text-white sm:text-xl">
+                {item.name}
+              </h3>
+              <p className="mt-0.5 text-xs font-semibold text-[#FF5500] tabular-nums">
+                Base {formatINR(item.price_paise)} • ~{item.prep_time_minutes}m
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full border border-white/10 p-2 text-stone-400 transition hover:bg-white/10 hover:text-white"
+            className="shrink-0 rounded-full border border-white/10 p-2 text-stone-400 transition hover:bg-white/10 hover:text-white"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mt-5 space-y-6">
+        {/* Scrollable Body */}
+        <div
+          className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 py-5"
+          data-lenis-prevent
+        >
+          <p className="text-xs leading-relaxed text-stone-400">
+            {item.description}
+          </p>
+
           {item.customization_groups.map((group) => (
             <div key={group.id}>
               <div className="mb-2.5 flex items-center justify-between">
@@ -131,12 +170,25 @@ export function CustomizationModal({
                       }
                       className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm transition ${
                         active
-                          ? "border-[#FF5500] bg-[#FF5500]/15 text-white"
-                          : "border-white/10 bg-white/[0.03] text-stone-300 hover:border-white/25"
+                          ? "border-[#FF5500] bg-[#FF5500]/10 text-white"
+                          : "border-white/10 bg-white/5 text-stone-300 hover:border-white/25"
                       }`}
                     >
-                      <span className="font-medium">{choice.label}</span>
-                      <span className="text-xs font-semibold text-amber-400">
+                      <span className="flex items-center gap-3">
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                            active
+                              ? "border-[#FF5500]"
+                              : "border-stone-500"
+                          }`}
+                        >
+                          {active && (
+                            <span className="h-2 w-2 rounded-full bg-[#FF5500]" />
+                          )}
+                        </span>
+                        <span className="font-medium">{choice.label}</span>
+                      </span>
+                      <span className="text-xs font-semibold tabular-nums text-amber-500">
                         {choice.priceDeltaPaise > 0
                           ? `+${formatINR(choice.priceDeltaPaise)}`
                           : "Included"}
@@ -166,12 +218,23 @@ export function CustomizationModal({
                       onClick={() => toggleAddon(addon.id)}
                       className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm transition ${
                         checked
-                          ? "border-amber-500 bg-amber-500/15 text-white"
-                          : "border-white/10 bg-white/[0.03] text-stone-300 hover:border-white/25"
+                          ? "border-[#FF5500] bg-[#FF5500]/10 text-white"
+                          : "border-white/10 bg-white/5 text-stone-300 hover:border-white/25"
                       }`}
                     >
-                      <span className="font-medium">{addon.label}</span>
-                      <span className="text-xs font-semibold text-amber-400">
+                      <span className="flex items-center gap-3">
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                            checked
+                              ? "border-[#FF5500] bg-[#FF5500] text-white"
+                              : "border-stone-500"
+                          }`}
+                        >
+                          {checked && <Check className="h-3 w-3" />}
+                        </span>
+                        <span className="font-medium">{addon.label}</span>
+                      </span>
+                      <span className="text-xs font-semibold tabular-nums text-amber-500">
                         +{formatINR(addon.pricePaise)}
                       </span>
                     </button>
@@ -182,20 +245,25 @@ export function CustomizationModal({
           )}
 
           <div>
-            <label className="mb-2 block text-sm font-bold text-white">
+            <label
+              htmlFor="special-instructions"
+              className="mb-2 block text-sm font-bold text-white"
+            >
               Special Kitchen Instructions
             </label>
             <textarea
+              id="special-instructions"
+              rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              rows={2}
               placeholder="e.g., Less oil, extra roasted cumin, no onions..."
-              className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder:text-stone-500 focus:border-[#FF5500] focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder:text-stone-500 focus:border-[#FF5500] focus:outline-none"
             />
           </div>
         </div>
 
-        <div className="mt-6 flex items-center justify-between gap-4 border-t border-white/10 pt-5">
+        {/* Sticky Footer */}
+        <div className="flex items-center justify-between gap-4 border-t border-white/10 bg-[#101013] px-6 py-4">
           <div className="flex items-center gap-3 rounded-xl border border-white/15 bg-black/40 px-3 py-2">
             <button
               type="button"
@@ -205,7 +273,7 @@ export function CustomizationModal({
             >
               <Minus className="h-4 w-4" />
             </button>
-            <span className="min-w-5 text-center text-sm font-bold">
+            <span className="min-w-5 text-center text-sm font-bold tabular-nums text-white">
               {quantity}
             </span>
             <button
@@ -230,7 +298,7 @@ export function CustomizationModal({
               });
               onClose();
             }}
-            className="flex-1 rounded-xl bg-[#FF5500] px-5 py-3 text-sm font-bold text-white shadow-[0_8px_24px_rgba(255,85,0,0.4)] transition hover:bg-[#ff6a1f]"
+            className="flex-1 rounded-xl bg-[#FF5500] px-5 py-3 text-sm font-bold text-white shadow-[0_8px_24px_rgba(255,85,0,0.4)] transition hover:bg-[#ff6a1f] active:translate-y-0.5 tabular-nums"
           >
             Add to Cart • {formatINR(unitPricePaise * quantity)}
           </button>
@@ -239,4 +307,3 @@ export function CustomizationModal({
     </div>
   );
 }
-
