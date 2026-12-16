@@ -85,7 +85,7 @@ function playChime() {
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [categories] = useState<Category[]>(MOCK_CATEGORIES);
+  const [categories, setCategories] = useState<Category[]>(MOCK_CATEGORIES);
   const [menuItems, setMenuItems] = useState<MenuItem[]>(MOCK_MENU_ITEMS);
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [promoCodes, setPromoCodes] = useState<PromoCode[]>(INITIAL_PROMO_CODES);
@@ -133,82 +133,374 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [hydrated, menuItems, settings, promoCodes, orders, authUser]);
 
-  // Optional Supabase Realtime subscription when configured
+  const refreshOrdersFromSupabase = useCallback(async () => {
+    if (!supabase) return;
+    const { data, error } = await supabase
+      .from("orders")
+      .select("*, order_items(*)")
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (error || !data) return;
+
+    const mapped: OrderRecord[] = data.map((row: Record<string, unknown>) => {
+      const rawItems = Array.isArray(row.order_items)
+        ? (row.order_items as Record<string, unknown>[])
+        : [];
+      return {
+        id: String(row.id),
+        order_number: String(row.order_number),
+        status: (row.status as OrderStatus) ?? "received",
+        fulfillment_type: (row.fulfillment_type as OrderRecord["fulfillment_type"]) ?? "delivery",
+        scheduled_slot: (row.scheduled_slot as string) ?? "ASAP (30 min)",
+        payment_method: (row.payment_method as OrderRecord["payment_method"]) ?? "razorpay",
+        payment_status: (row.payment_status as OrderRecord["payment_status"]) ?? "paid",
+        subtotal_paise: Number(row.subtotal_paise ?? 0),
+        discount_paise: Number(row.discount_paise ?? 0),
+        delivery_fee_paise: Number(row.delivery_fee_paise ?? 0),
+        tax_paise: Number(row.tax_paise ?? 0),
+        total_paise: Number(row.total_paise ?? 0),
+        promo_code: (row.promo_code as string | null) ?? null,
+        customer_name: String(row.customer_name ?? ""),
+        customer_phone: String(row.customer_phone ?? ""),
+        customer_email: (row.customer_email as string | undefined) ?? undefined,
+        delivery_address: (row.delivery_address as string | undefined) ?? undefined,
+        notes: (row.notes as string | undefined) ?? undefined,
+        created_at: String(row.created_at ?? new Date().toISOString()),
+        items: rawItems.map((oi) => ({
+          cartItemId: String(oi.id),
+          quantity: Number(oi.quantity ?? 1),
+          unitPricePaise: Number(oi.unit_price_paise ?? 0),
+          selectedOptions: Array.isArray(oi.selected_options) ? oi.selected_options : [],
+          selectedAddons: Array.isArray(oi.selected_addons) ? oi.selected_addons : [],
+          specialInstructions: (oi.special_instructions as string | undefined) ?? undefined,
+          item: {
+            id: String(oi.menu_item_id ?? oi.id),
+            category_id: "mains",
+            name: String(oi.name_snapshot ?? "Dish"),
+            description: "",
+            price_paise: Number(oi.unit_price_paise ?? 0),
+            image_url: null,
+            dietary: "veg",
+            is_spicy: false,
+            is_available: true,
+            is_featured: false,
+            prep_time_minutes: 20,
+            rating: 4.8,
+            tags: [],
+            customization_groups: [],
+            addons: [],
+          },
+        })),
+      };
+    });
+
+    if (mapped.length > 0) {
+      setOrders(mapped);
+    }
+  }, [supabase]);
+
+  // Initial Supabase hydration + Realtime sync when configured
   useEffect(() => {
     if (!supabase) return;
+
+    let cancelled = false;
+    async function hydrateFromSupabase() {
+      if (!supabase) return;
+      const [catRes, menuRes, settingsRes, promoRes, authRes] = await Promise.all([
+        supabase.from("categories").select("*").eq("is_active", true).order("sort_order"),
+        supabase.from("menu_items").select("*"),
+        supabase.from("store_settings").select("*").eq("id", "default").maybeSingle(),
+        supabase.from("promo_codes").select("*"),
+        supabase.auth.getUser(),
+      ]);
+
+      if (cancelled) return;
+
+      if (catRes.data && catRes.data.length > 0) {
+        setCategories(catRes.data as Category[]);
+      }
+      if (menuRes.data && menuRes.data.length > 0) {
+        setMenuItems(
+          menuRes.data.map((m: Record<string, unknown>) => ({
+            id: String(m.id),
+            category_id: String(m.category_id ?? "mains"),
+            name: String(m.name),
+            description: String(m.description ?? ""),
+            price_paise: Number(m.price_paise ?? 0),
+            image_url: (m.image_url as string | null) ?? null,
+            model_url: (m.model_url as string | null) ?? null,
+            dietary: (m.dietary as MenuItem["dietary"]) ?? "veg",
+            is_spicy: Boolean(m.is_spicy),
+            is_available: Boolean(m.is_available),
+            is_featured: Boolean(m.is_featured),
+            prep_time_minutes: Number(m.prep_time_minutes ?? 20),
+            rating: 4.8,
+            tags: Array.isArray(m.tags) ? (m.tags as string[]) : [],
+            customization_groups: Array.isArray(m.customization_groups)
+              ? (m.customization_groups as MenuItem["customization_groups"])
+              : [],
+            addons: Array.isArray(m.addons) ? (m.addons as MenuItem["addons"]) : [],
+          }))
+        );
+      }
+      if (settingsRes.data) {
+        const s = settingsRes.data as Record<string, unknown>;
+        setSettings({
+          store_name: String(s.store_name ?? DEFAULT_STORE_SETTINGS.store_name),
+          city: String(s.city ?? DEFAULT_STORE_SETTINGS.city),
+          is_open: Boolean(s.is_open),
+          estimated_delivery_minutes: Number(s.estimated_delivery_minutes ?? 30),
+          delivery_fee_paise: Number(s.delivery_fee_paise ?? 4000),
+          min_order_paise: Number(s.min_order_paise ?? 19900),
+          tax_percent: Number(s.tax_percent ?? 5),
+        });
+      }
+      if (promoRes.data && promoRes.data.length > 0) {
+        setPromoCodes(promoRes.data as PromoCode[]);
+      }
+      if (authRes.data?.user) {
+        const u = authRes.data.user;
+        const { data: prof } = await supabase
+          .from("profiles")
+          .select("full_name, role")
+          .eq("id", u.id)
+          .maybeSingle();
+        if (!cancelled) {
+          setAuthUser({
+            email: u.email ?? "",
+            name: prof?.full_name || u.email?.split("@")[0] || "Customer",
+            role: prof?.role === "admin" ? "admin" : "customer",
+          });
+        }
+      }
+      await refreshOrdersFromSupabase();
+    }
+
+    hydrateFromSupabase().catch(() => {});
+
     const channel = supabase
       .channel("eats-treats-live")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "orders" },
         () => {
-          // Placeholder hook for live Supabase order sync
+          refreshOrdersFromSupabase().catch(() => {});
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "menu_items" },
+        (payload) => {
+          const updated = payload.new as Record<string, unknown>;
+          setMenuItems((prev) =>
+            prev.map((item) =>
+              item.id === String(updated.id)
+                ? { ...item, is_available: Boolean(updated.is_available) }
+                : item
+            )
+          );
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "store_settings" },
+        (payload) => {
+          const s = payload.new as Record<string, unknown>;
+          setSettings((prev) => ({
+            ...prev,
+            is_open: Boolean(s.is_open),
+            estimated_delivery_minutes: Number(
+              s.estimated_delivery_minutes ?? prev.estimated_delivery_minutes
+            ),
+            delivery_fee_paise: Number(
+              s.delivery_fee_paise ?? prev.delivery_fee_paise
+            ),
+            min_order_paise: Number(s.min_order_paise ?? prev.min_order_paise),
+          }));
         }
       )
       .subscribe();
 
     return () => {
+      cancelled = true;
       supabase.removeChannel(channel);
     };
-  }, [supabase]);
+  }, [supabase, refreshOrdersFromSupabase]);
 
-  const updateSettings = useCallback((patch: Partial<StoreSettings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
-  }, []);
-
-  const toggleItemAvailability = useCallback((itemId: string) => {
-    setMenuItems((prev) =>
-      prev.map((item) =>
-        item.id === itemId ? { ...item, is_available: !item.is_available } : item
-      )
-    );
-  }, []);
-
-  const upsertMenuItem = useCallback((nextItem: MenuItem) => {
-    setMenuItems((prev) => {
-      const exists = prev.some((i) => i.id === nextItem.id);
-      if (exists) {
-        return prev.map((i) => (i.id === nextItem.id ? nextItem : i));
+  const updateSettings = useCallback(
+    (patch: Partial<StoreSettings>) => {
+      setSettings((prev) => ({ ...prev, ...patch }));
+      if (supabase) {
+        supabase
+          .from("store_settings")
+          .update({ ...patch, updated_at: new Date().toISOString() })
+          .eq("id", "default")
+          .then(() => {});
       }
-      return [nextItem, ...prev];
-    });
-  }, []);
+    },
+    [supabase]
+  );
 
-  const upsertPromoCode = useCallback((promo: PromoCode) => {
-    setPromoCodes((prev) => {
+  const toggleItemAvailability = useCallback(
+    (itemId: string) => {
+      setMenuItems((prev) =>
+        prev.map((item) => {
+          if (item.id !== itemId) return item;
+          const nextAvail = !item.is_available;
+          if (supabase) {
+            supabase
+              .from("menu_items")
+              .update({ is_available: nextAvail })
+              .eq("id", itemId)
+              .then(() => {});
+          }
+          return { ...item, is_available: nextAvail };
+        })
+      );
+    },
+    [supabase]
+  );
+
+  const upsertMenuItem = useCallback(
+    (nextItem: MenuItem) => {
+      setMenuItems((prev) => {
+        const exists = prev.some((i) => i.id === nextItem.id);
+        if (exists) {
+          return prev.map((i) => (i.id === nextItem.id ? nextItem : i));
+        }
+        return [nextItem, ...prev];
+      });
+      if (supabase) {
+        supabase
+          .from("menu_items")
+          .upsert({
+            id: nextItem.id,
+            category_id: nextItem.category_id,
+            name: nextItem.name,
+            description: nextItem.description,
+            price_paise: nextItem.price_paise,
+            image_url: nextItem.image_url,
+            model_url: nextItem.model_url ?? null,
+            dietary: nextItem.dietary,
+            is_spicy: nextItem.is_spicy,
+            is_available: nextItem.is_available,
+            is_featured: nextItem.is_featured,
+            prep_time_minutes: nextItem.prep_time_minutes,
+            tags: nextItem.tags,
+            customization_groups: nextItem.customization_groups,
+            addons: nextItem.addons,
+          })
+          .then(() => {});
+      }
+    },
+    [supabase]
+  );
+
+  const upsertPromoCode = useCallback(
+    (promo: PromoCode) => {
       const normalized = { ...promo, code: promo.code.trim().toUpperCase() };
-      const exists = prev.some((p) => p.code === normalized.code);
-      if (exists) {
-        return prev.map((p) => (p.code === normalized.code ? normalized : p));
+      setPromoCodes((prev) => {
+        const exists = prev.some((p) => p.code === normalized.code);
+        if (exists) {
+          return prev.map((p) => (p.code === normalized.code ? normalized : p));
+        }
+        return [normalized, ...prev];
+      });
+      if (supabase) {
+        supabase.from("promo_codes").upsert(normalized).then(() => {});
       }
-      return [normalized, ...prev];
-    });
-  }, []);
+    },
+    [supabase]
+  );
 
   const placeOrder = useCallback(
     (
       payload: Omit<OrderRecord, "id" | "order_number" | "created_at" | "status">
     ): OrderRecord => {
       const randomNum = Math.floor(1000 + Math.random() * 9000);
+      const orderId =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `ord-${Date.now()}`;
       const newOrder: OrderRecord = {
         ...payload,
-        id: `ord-${Date.now()}`,
+        id: orderId,
         order_number: `ET-${randomNum}`,
         status: "received",
         created_at: new Date().toISOString(),
       };
       setOrders((prev) => [newOrder, ...prev]);
       playChime();
+
+      if (supabase) {
+        supabase.auth.getUser().then(({ data }) => {
+          const userId = data.user?.id ?? null;
+          supabase
+            .from("orders")
+            .insert({
+              id: newOrder.id,
+              order_number: newOrder.order_number,
+              user_id: userId,
+              fulfillment_type: newOrder.fulfillment_type,
+              scheduled_slot: newOrder.scheduled_slot,
+              payment_method: newOrder.payment_method,
+              payment_status: newOrder.payment_status,
+              status: newOrder.status,
+              subtotal_paise: newOrder.subtotal_paise,
+              discount_paise: newOrder.discount_paise,
+              delivery_fee_paise: newOrder.delivery_fee_paise,
+              tax_paise: newOrder.tax_paise,
+              total_paise: newOrder.total_paise,
+              promo_code: newOrder.promo_code,
+              customer_name: newOrder.customer_name,
+              customer_phone: newOrder.customer_phone,
+              customer_email: newOrder.customer_email ?? null,
+              delivery_address: newOrder.delivery_address ?? null,
+              notes: newOrder.notes ?? null,
+            })
+            .then(({ error }) => {
+              if (!error && newOrder.items.length > 0) {
+                supabase
+                  .from("order_items")
+                  .insert(
+                    newOrder.items.map((ci) => ({
+                      order_id: newOrder.id,
+                      menu_item_id: null,
+                      name_snapshot: ci.item.name,
+                      unit_price_paise: ci.unitPricePaise,
+                      quantity: ci.quantity,
+                      selected_options: ci.selectedOptions,
+                      selected_addons: ci.selectedAddons,
+                      special_instructions: ci.specialInstructions ?? null,
+                    }))
+                  )
+                  .then(() => {});
+              }
+            });
+        });
+      }
+
       return newOrder;
     },
-    []
+    [supabase]
   );
 
-  const updateOrderStatus = useCallback((orderId: string, status: OrderStatus) => {
-    setOrders((prev) =>
-      prev.map((ord) => (ord.id === orderId ? { ...ord, status } : ord))
-    );
-  }, []);
+  const updateOrderStatus = useCallback(
+    (orderId: string, status: OrderStatus) => {
+      setOrders((prev) =>
+        prev.map((ord) => (ord.id === orderId ? { ...ord, status } : ord))
+      );
+      if (supabase) {
+        supabase
+          .from("orders")
+          .update({ status })
+          .eq("id", orderId)
+          .then(() => {});
+      }
+    },
+    [supabase]
+  );
 
   const getOrderById = useCallback(
     (idOrNumber: string) => {
