@@ -1,9 +1,20 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, CreditCard, MapPin, Store, Wallet } from "lucide-react";
+import QRCode from "qrcode";
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  CreditCard,
+  ExternalLink,
+  MapPin,
+  Smartphone,
+  Store,
+  Wallet,
+} from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useStore } from "@/context/StoreContext";
 import { formatINR } from "@/lib/mock-data";
@@ -37,10 +48,44 @@ export default function CheckoutPage() {
   const [customerEmail, setCustomerEmail] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [scheduledSlot, setScheduledSlot] = useState(PICKUP_SLOTS[0]);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("razorpay");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("gpay");
+  const [gpayUtr, setGpayUtr] = useState("");
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [copiedUpi, setCopiedUpi] = useState(false);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const gpayUpiId =
+    process.env.NEXT_PUBLIC_GPAY_UPI_ID || "eatsandtreats@okicici";
+  const gpayMerchantName =
+    process.env.NEXT_PUBLIC_GPAY_MERCHANT_NAME || "Eats&Treats Delhi";
+
+  const upiUri = useMemo(() => {
+    const amount = (totalPaise / 100).toFixed(2);
+    return `upi://pay?pa=${encodeURIComponent(gpayUpiId)}&pn=${encodeURIComponent(
+      gpayMerchantName
+    )}&am=${amount}&cu=INR&tn=${encodeURIComponent("Eats&Treats Order")}`;
+  }, [gpayUpiId, gpayMerchantName, totalPaise]);
+
+  useEffect(() => {
+    if (paymentMethod !== "gpay" || totalPaise <= 0) return;
+    let active = true;
+    QRCode.toDataURL(upiUri, {
+      width: 220,
+      margin: 1,
+      color: { dark: "#0F0F11", light: "#FFFFFF" },
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [paymentMethod, totalPaise, upiUri]);
 
   if (items.length === 0) {
     return (
@@ -87,6 +132,15 @@ export default function CheckoutPage() {
       return;
     }
 
+    const combinedNotes = [
+      notes.trim(),
+      paymentMethod === "gpay" && gpayUtr.trim()
+        ? `GPay UTR: ${gpayUtr.trim()}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" | ");
+
     setSubmitting(true);
     const created = placeOrder({
       fulfillment_type: fulfillmentType,
@@ -95,7 +149,11 @@ export default function CheckoutPage() {
           ? `ASAP (${settings.estimated_delivery_minutes} min)`
           : scheduledSlot,
       payment_method: paymentMethod,
-      payment_status: paymentMethod === "razorpay" ? "paid" : "pending",
+      payment_status:
+        paymentMethod === "razorpay" ||
+        (paymentMethod === "gpay" && Boolean(gpayUtr.trim()))
+          ? "paid"
+          : "pending",
       subtotal_paise: subtotalPaise,
       discount_paise: discountPaise,
       delivery_fee_paise: deliveryFeePaise,
@@ -109,7 +167,7 @@ export default function CheckoutPage() {
         fulfillmentType === "delivery"
           ? deliveryAddress.trim()
           : "Self Pickup — Eats&Treats, Connaught Place, Delhi",
-      notes: notes.trim() || undefined,
+      notes: combinedNotes || undefined,
       items,
     });
 
@@ -282,7 +340,25 @@ export default function CheckoutPage() {
             <h2 className="font-display text-lg font-bold text-white">
               3. Payment Method
             </h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("gpay")}
+                className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition ${
+                  paymentMethod === "gpay"
+                    ? "border-[#FF5500] bg-[#FF5500]/15 text-white"
+                    : "border-white/10 bg-black/40 text-stone-400"
+                }`}
+              >
+                <Smartphone className="h-5 w-5 shrink-0 text-emerald-400" />
+                <div>
+                  <p className="text-sm font-bold">Google Pay</p>
+                  <p className="text-[11px] text-stone-400">
+                    Scan QR or UPI App
+                  </p>
+                </div>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setPaymentMethod("razorpay")}
@@ -292,11 +368,11 @@ export default function CheckoutPage() {
                     : "border-white/10 bg-black/40 text-stone-400"
                 }`}
               >
-                <CreditCard className="h-5 w-5 text-[#FF5500]" />
+                <CreditCard className="h-5 w-5 shrink-0 text-[#FF5500]" />
                 <div>
-                  <p className="text-sm font-bold">Razorpay (UPI / Cards)</p>
+                  <p className="text-sm font-bold">Razorpay</p>
                   <p className="text-[11px] text-stone-400">
-                    GPay, PhonePe, Visa, RuPay
+                    Cards, NetBanking
                   </p>
                 </div>
               </button>
@@ -310,15 +386,95 @@ export default function CheckoutPage() {
                     : "border-white/10 bg-black/40 text-stone-400"
                 }`}
               >
-                <Wallet className="h-5 w-5 text-amber-400" />
+                <Wallet className="h-5 w-5 shrink-0 text-amber-400" />
                 <div>
                   <p className="text-sm font-bold">Cash on Delivery</p>
                   <p className="text-[11px] text-stone-400">
-                    Pay cash or UPI at door
+                    Pay at your door
                   </p>
                 </div>
               </button>
             </div>
+
+            {paymentMethod === "gpay" && (
+              <div className="mt-5 rounded-2xl border border-emerald-500/25 bg-black/50 p-4 sm:p-5">
+                <div className="flex flex-col items-center gap-5 sm:flex-row">
+                  <div className="shrink-0 rounded-2xl bg-white p-2.5 shadow-lg">
+                    {qrDataUrl ? (
+                      <img
+                        src={qrDataUrl}
+                        alt="Google Pay UPI QR Code"
+                        className="h-36 w-36"
+                      />
+                    ) : (
+                      <div className="flex h-36 w-36 items-center justify-center text-xs text-stone-500">
+                        Generating QR...
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex-1 space-y-3 text-xs">
+                    <div>
+                      <p className="text-sm font-bold text-white">
+                        Pay {formatINR(totalPaise)} via Google Pay
+                      </p>
+                      <p className="mt-0.5 text-stone-400">
+                        Scan with Google Pay (or any UPI app) or tap the button
+                        below on mobile.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-[11px] text-emerald-300">
+                        {gpayUpiId}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(gpayUpiId);
+                          setCopiedUpi(true);
+                          setTimeout(() => setCopiedUpi(false), 1800);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-stone-200 hover:bg-white/10"
+                      >
+                        {copiedUpi ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copy UPI ID
+                          </>
+                        )}
+                      </button>
+
+                      <a
+                        href={upiUri}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-500"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Open GPay / UPI App
+                      </a>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-stone-300">
+                        GPay / UPI Transaction ID (UTR) — optional
+                      </label>
+                      <input
+                        type="text"
+                        value={gpayUtr}
+                        onChange={(e) => setGpayUtr(e.target.value)}
+                        placeholder="e.g. 435112894012 (12-digit UPI ref)"
+                        className="w-full rounded-xl border border-white/15 bg-black/60 px-3 py-2 text-xs text-white placeholder:text-stone-600 focus:border-emerald-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
