@@ -609,7 +609,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           email: cleanEmail,
           password: cleanPassword,
           options: {
-            data: { full_name: cleanName, phone: cleanPhone },
+            data: {
+              full_name: cleanName,
+              phone: cleanPhone,
+              default_address: cleanAddress,
+            },
           },
         });
         if (error) {
@@ -661,9 +665,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           password,
         });
         if (error) return { ok: false, error: error.message };
+        const userId = data.user?.id;
+        const { data: prof } = userId
+          ? await supabase
+              .from("profiles")
+              .select("full_name, role")
+              .eq("id", userId)
+              .maybeSingle()
+          : { data: null };
+        if (prof?.role !== "admin") {
+          await supabase.auth.signOut().catch(() => {});
+          return {
+            ok: false,
+            error: "Access denied. This account does not have admin privileges.",
+          };
+        }
         setAuthUser({
           email: data.user?.email ?? cleanEmail,
-          name: "Kitchen Admin",
+          name: prof.full_name || "Kitchen Admin",
           role: "admin",
         });
         return { ok: true };
