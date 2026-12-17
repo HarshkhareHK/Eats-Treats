@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
 import {
   Bell,
   Check,
   Lock,
   Plus,
   Settings,
+  ShieldCheck,
   Sliders,
   Utensils,
 } from "lucide-react";
@@ -41,6 +41,7 @@ export default function AdminPage() {
     promoCodes,
     orders,
     authUser,
+    loginAdmin,
     updateSettings,
     toggleItemAvailability,
     upsertMenuItem,
@@ -48,14 +49,25 @@ export default function AdminPage() {
     updateOrderStatus,
   } = useStore();
 
-  const router = useRouter();
   const [activeTab, setActiveTab] = useState<AdminTab>("queue");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminError, setAdminError] = useState("");
+  const [adminLoading, setAdminLoading] = useState(false);
 
-  useEffect(() => {
-    if (authUser?.role !== "admin") {
-      router.replace(authUser ? "/" : "/login");
+  const handleAdminSignIn = async (e: FormEvent) => {
+    e.preventDefault();
+    setAdminError("");
+    setAdminLoading(true);
+    try {
+      const res = await loginAdmin(adminEmail, adminPassword);
+      if (!res.ok) {
+        setAdminError(res.error ?? "Invalid admin credentials.");
+      }
+    } finally {
+      setAdminLoading(false);
     }
-  }, [authUser, router]);
+  };
 
   // New/Edit Dish Form
   const [dishName, setDishName] = useState("");
@@ -116,7 +128,70 @@ export default function AdminPage() {
   };
 
   if (authUser?.role !== "admin") {
-    return null;
+    return (
+      <div className="mx-auto flex min-h-[75vh] max-w-md items-center px-4 py-12">
+        <div className="w-full rounded-3xl border border-white/10 bg-[#151519] p-6 shadow-2xl sm:p-8">
+          <div className="mb-6 flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FF5500] text-white">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
+            <div>
+              <h1 className="font-display text-xl font-extrabold text-white">
+                Staff Admin Sign In
+              </h1>
+              <p className="text-xs text-stone-400">
+                Eats&amp;Treats Kitchen &amp; Store Operations
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleAdminSignIn} className="space-y-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-stone-300">
+                Admin Email
+              </label>
+              <input
+                type="email"
+                required
+                value={adminEmail}
+                onChange={(e) => setAdminEmail(e.target.value)}
+                placeholder="admin@eatsandtreats.in"
+                className="w-full rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm text-white placeholder:text-stone-500 focus:border-[#FF5500] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-stone-300">
+                Password
+              </label>
+              <input
+                type="password"
+                required
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm text-white placeholder:text-stone-500 focus:border-[#FF5500] focus:outline-none"
+              />
+            </div>
+
+            {adminError && (
+              <p className="rounded-xl border border-red-500/30 bg-red-500/15 px-3 py-2 text-xs text-red-400">
+                {adminError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={adminLoading}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF5500] py-3 text-sm font-bold text-white shadow-[0_8px_24px_rgba(255,85,0,0.35)] transition hover:bg-[#ff6a1f] disabled:opacity-60"
+            >
+              <Lock className="h-4 w-4" />
+              {adminLoading ? "Signing in..." : "Sign In to Admin"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
   }
 
   return (

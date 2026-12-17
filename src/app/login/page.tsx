@@ -3,19 +3,21 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Flame, LogOut, ShieldCheck, User } from "lucide-react";
+import { Flame, LogOut, User, UserPlus } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { useTheme } from "@/context/ThemeContext";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { authUser, loginUser, loginAdmin, logout } = useStore();
+  const { authUser, loginUser, registerUser, logout } = useStore();
   const { theme } = useTheme();
   const isLight = theme === "light";
 
-  const [mode, setMode] = useState<"user" | "admin">("user");
+  const [mode, setMode] = useState<"signin" | "register">("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -26,14 +28,14 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const res =
-        mode === "admin"
-          ? await loginAdmin(email, password)
-          : await loginUser(email, password, name);
+        mode === "register"
+          ? await registerUser({ name, email, phone, password, address })
+          : await loginUser(email, password);
       if (!res.ok) {
-        setError(res.error ?? "Login failed.");
+        setError(res.error ?? "Authentication failed.");
         return;
       }
-      router.push(mode === "admin" ? "/admin" : "/");
+      router.push("/");
     } finally {
       setLoading(false);
     }
@@ -57,7 +59,7 @@ export default function LoginPage() {
               Eats<span className="text-[#FF5500]">&amp;</span>Treats
             </h1>
             <p className="text-xs text-stone-400">
-              Sign in to order or manage the Delhi kitchen
+              Sign in or create your Delhi dining account
             </p>
           </div>
         </div>
@@ -72,7 +74,7 @@ export default function LoginPage() {
               }`}
             >
               <p className="text-xs font-semibold uppercase tracking-wider text-[#FF5500]">
-                Signed In ({authUser.role})
+                Signed In
               </p>
               <p className="mt-1 font-display text-lg font-bold">
                 {authUser.name}
@@ -82,10 +84,10 @@ export default function LoginPage() {
 
             <div className="flex gap-3">
               <Link
-                href={authUser.role === "admin" ? "/admin" : "/"}
+                href="/"
                 className="flex-1 rounded-xl bg-[#FF5500] py-3 text-center text-sm font-bold text-white hover:bg-[#ff6a1f]"
               >
-                {authUser.role === "admin" ? "Open Admin" : "Browse Menu"}
+                Browse Menu
               </Link>
               <button
                 type="button"
@@ -112,11 +114,11 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setMode("user");
+                  setMode("signin");
                   setError("");
                 }}
                 className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold transition ${
-                  mode === "user"
+                  mode === "signin"
                     ? "bg-[#FF5500] text-white"
                     : isLight
                     ? "text-stone-600 hover:text-stone-900"
@@ -124,35 +126,36 @@ export default function LoginPage() {
                 }`}
               >
                 <User className="h-3.5 w-3.5" />
-                User Login
+                Sign In
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  setMode("admin");
+                  setMode("register");
                   setError("");
                 }}
                 className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold transition ${
-                  mode === "admin"
+                  mode === "register"
                     ? "bg-[#FF5500] text-white"
                     : isLight
                     ? "text-stone-600 hover:text-stone-900"
                     : "text-stone-400 hover:text-white"
                 }`}
               >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Admin Login
+                <UserPlus className="h-3.5 w-3.5" />
+                Register
               </button>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              {mode === "user" && (
+              {mode === "register" && (
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold">
-                    Full Name (optional)
+                    Full Name *
                   </label>
                   <input
                     type="text"
+                    required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Aarav Sharma"
@@ -167,18 +170,14 @@ export default function LoginPage() {
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold">
-                  Email Address
+                  Email Address *
                 </label>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={
-                    mode === "admin"
-                      ? "admin@eatsandtreats.in"
-                      : "you@example.com"
-                  }
+                  placeholder="you@example.com"
                   className={`w-full rounded-xl border px-3.5 py-2.5 text-sm focus:border-[#FF5500] focus:outline-none ${
                     isLight
                       ? "border-stone-200 bg-stone-50 text-stone-900"
@@ -187,9 +186,29 @@ export default function LoginPage() {
                 />
               </div>
 
+              {mode === "register" && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold">
+                    Phone Number *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+91 98110 00000"
+                    className={`w-full rounded-xl border px-3.5 py-2.5 text-sm focus:border-[#FF5500] focus:outline-none ${
+                      isLight
+                        ? "border-stone-200 bg-stone-50 text-stone-900"
+                        : "border-white/10 bg-black/40 text-white"
+                    }`}
+                  />
+                </div>
+              )}
+
               <div>
                 <label className="mb-1.5 block text-xs font-semibold">
-                  Password
+                  Password *
                 </label>
                 <input
                   type="password"
@@ -205,11 +224,23 @@ export default function LoginPage() {
                 />
               </div>
 
-              {mode === "admin" && (
-                <p className="text-[11px] text-stone-400">
-                  Demo admin: <code>admin@eatsandtreats.in</code> /{" "}
-                  <code>admin123</code>
-                </p>
+              {mode === "register" && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold">
+                    Delivery Address (optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="House/Flat No, Block, Sector / Colony, New Delhi"
+                    className={`w-full rounded-xl border px-3.5 py-2.5 text-sm focus:border-[#FF5500] focus:outline-none ${
+                      isLight
+                        ? "border-stone-200 bg-stone-50 text-stone-900"
+                        : "border-white/10 bg-black/40 text-white"
+                    }`}
+                  />
+                </div>
               )}
 
               {error && (
@@ -224,9 +255,11 @@ export default function LoginPage() {
                 className="w-full rounded-xl bg-[#FF5500] py-3 text-sm font-bold text-white shadow-[0_8px_24px_rgba(255,85,0,0.35)] transition hover:bg-[#ff6a1f] disabled:opacity-60"
               >
                 {loading
-                  ? "Signing in..."
-                  : mode === "admin"
-                  ? "Sign In as Admin"
+                  ? mode === "register"
+                    ? "Creating Account..."
+                    : "Signing in..."
+                  : mode === "register"
+                  ? "Create Account"
                   : "Sign In"}
               </button>
             </form>

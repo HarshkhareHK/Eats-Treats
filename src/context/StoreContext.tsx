@@ -49,6 +49,13 @@ interface StoreContextValue {
   authUser: AuthUser | null;
   isSupabaseLive: boolean;
   loginUser: (email: string, password: string, name?: string) => Promise<{ ok: boolean; error?: string }>;
+  registerUser: (payload: {
+    name: string;
+    email: string;
+    phone: string;
+    password: string;
+    address?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
   loginAdmin: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
   updateSettings: (patch: Partial<StoreSettings>) => void;
@@ -546,6 +553,59 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [supabase]
   );
 
+  const registerUser = useCallback(
+    async (payload: {
+      name: string;
+      email: string;
+      phone: string;
+      password: string;
+      address?: string;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      const cleanName = payload.name.trim();
+      const cleanEmail = payload.email.trim().toLowerCase();
+      const cleanPhone = payload.phone.trim();
+      const cleanPassword = payload.password.trim();
+      const cleanAddress = payload.address?.trim() || null;
+
+      if (!cleanName || !cleanEmail || !cleanPhone || !cleanPassword) {
+        return {
+          ok: false,
+          error: "Name, email, phone number, and password are required.",
+        };
+      }
+
+      if (supabase) {
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password: cleanPassword,
+          options: {
+            data: { full_name: cleanName, phone: cleanPhone },
+          },
+        });
+        if (error) {
+          return { ok: false, error: error.message };
+        }
+        if (data.user) {
+          await supabase.from("profiles").upsert({
+            id: data.user.id,
+            full_name: cleanName,
+            phone: cleanPhone,
+            default_address: cleanAddress,
+            role: "customer",
+          });
+        }
+      }
+
+      setAuthUser({
+        email: cleanEmail,
+        name: cleanName,
+        role: "customer",
+      });
+      return { ok: true };
+    },
+    [supabase]
+  );
+
   const loginAdmin = useCallback(
     async (
       email: string,
@@ -601,6 +661,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       authUser,
       isSupabaseLive,
       loginUser,
+      registerUser,
       loginAdmin,
       logout,
       updateSettings,
@@ -620,6 +681,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       authUser,
       isSupabaseLive,
       loginUser,
+      registerUser,
       loginAdmin,
       logout,
       updateSettings,
