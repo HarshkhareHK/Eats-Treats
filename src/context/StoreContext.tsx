@@ -340,8 +340,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       )
       .subscribe();
 
+    const pollTimer = setInterval(() => {
+      refreshOrdersFromSupabase().catch(() => {});
+    }, 5000);
+
     return () => {
       cancelled = true;
+      clearInterval(pollTimer);
       supabase.removeChannel(channel);
     };
   }, [supabase, refreshOrdersFromSupabase]);
@@ -648,17 +653,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       password: string
     ): Promise<{ ok: boolean; error?: string }> => {
       const cleanEmail = email.trim().toLowerCase();
-      if (
-        cleanEmail === "admin@eatsandtreats.in" &&
-        password === "admin123"
-      ) {
-        setAuthUser({
-          email: cleanEmail,
-          name: "Kitchen Admin",
-          role: "admin",
-        });
-        return { ok: true };
-      }
       if (supabase) {
         const { data, error } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
@@ -683,6 +677,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setAuthUser({
           email: data.user?.email ?? cleanEmail,
           name: prof.full_name || "Kitchen Admin",
+          role: "admin",
+        });
+        return { ok: true };
+      }
+      if (
+        cleanEmail === "admin@eatsandtreats.in" &&
+        password === "admin123"
+      ) {
+        setAuthUser({
+          email: cleanEmail,
+          name: "Kitchen Admin",
           role: "admin",
         });
         return { ok: true };
