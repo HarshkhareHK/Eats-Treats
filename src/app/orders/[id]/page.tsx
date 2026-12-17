@@ -20,7 +20,7 @@ export default function OrderTrackingPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { getOrderById } = useStore();
+  const { getOrderById, authUser } = useStore();
   const order = getOrderById(id);
 
   if (!order) {
@@ -62,12 +62,14 @@ export default function OrderTrackingPage({
               </span>
             </p>
           </div>
-          <Link
-            href="/admin"
-            className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-stone-300 hover:bg-white/10"
-          >
-            Advance in Admin →
-          </Link>
+          {authUser?.role === "admin" && (
+            <Link
+              href="/admin"
+              className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-stone-300 hover:bg-white/10"
+            >
+              Advance in Admin →
+            </Link>
+          )}
         </div>
 
         {/* Animated Status Pipeline */}
