@@ -377,9 +377,9 @@ export default function CheckoutPage() {
             </div>
 
             {paymentMethod === "gpay" && (
-              <div className="mt-5 rounded-2xl border border-emerald-500/25 bg-black/50 p-4 sm:p-5">
+              <div className="mt-5 rounded-2xl border border-white/10 bg-black/40 p-4 sm:p-5">
                 <div className="flex flex-col items-center gap-5 sm:flex-row">
-                  <div className="shrink-0 rounded-2xl bg-white p-2.5 shadow-lg">
+                  <div className="shrink-0 rounded-xl border border-black/10 bg-white p-2.5">
                     {qrDataUrl ? (
                       <img
                         src={qrDataUrl}
@@ -393,19 +393,19 @@ export default function CheckoutPage() {
                     )}
                   </div>
 
-                  <div className="flex-1 space-y-3 text-xs">
+                  <div className="w-full flex-1 space-y-3 text-xs">
                     <div>
                       <p className="text-sm font-bold text-white">
                         Pay {formatINR(totalPaise)} via Google Pay
                       </p>
                       <p className="mt-0.5 text-stone-400">
-                        Scan with Google Pay (or any UPI app) or tap the button
-                        below on mobile.
+                        Scan with Google Pay (or any UPI app) or open the app
+                        directly on mobile.
                       </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <code className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-[11px] text-emerald-300">
+                      <code className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 font-mono text-xs font-semibold text-white">
                         {gpayUpiId}
                       </code>
                       <button
@@ -415,11 +415,11 @@ export default function CheckoutPage() {
                           setCopiedUpi(true);
                           setTimeout(() => setCopiedUpi(false), 1800);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-stone-200 hover:bg-white/10"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-[#FF5500]"
                       >
                         {copiedUpi ? (
                           <>
-                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            <Check className="h-3.5 w-3.5 text-[#FF5500]" />
                             Copied
                           </>
                         ) : (
@@ -432,7 +432,7 @@ export default function CheckoutPage() {
 
                       <a
                         href={upiUri}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-500"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF5500] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#ff6a1f]"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         Open GPay / UPI App
@@ -440,7 +440,7 @@ export default function CheckoutPage() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] font-semibold text-stone-300">
+                      <label className="mb-1.5 block text-xs font-semibold text-stone-300">
                         GPay / UPI Transaction ID (UTR) — optional
                       </label>
                       <input
@@ -448,7 +448,7 @@ export default function CheckoutPage() {
                         value={gpayUtr}
                         onChange={(e) => setGpayUtr(e.target.value)}
                         placeholder="e.g. 435112894012 (12-digit UPI ref)"
-                        className="w-full rounded-xl border border-white/15 bg-black/60 px-3 py-2 text-xs text-white placeholder:text-stone-600 focus:border-emerald-500 focus:outline-none"
+                        className="w-full rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm text-white placeholder:text-stone-500 focus:border-[#FF5500] focus:outline-none"
                       />
                     </div>
                   </div>
