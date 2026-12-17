@@ -355,7 +355,7 @@ export const INITIAL_DEMO_ORDERS: OrderRecord[] = [
     delivery_fee_paise: 4000,
     tax_paise: 3890,
     total_paise: 85690,
-    customer_name: "Aarav Sharma",
+    customer_name: "John Doe",
     customer_phone: "+91 98110 00101",
     delivery_address: "Block C, Greater Kailash I, Delhi",
     notes: "Please include extra mint chutney.",

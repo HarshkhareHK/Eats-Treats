@@ -270,7 +270,7 @@ export default function CheckoutPage() {
                   required
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Aarav Sharma"
+                  placeholder="John Doe"
                   className="w-full rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm text-white placeholder:text-stone-600 focus:border-[#FF5500] focus:outline-none"
                 />
               </div>

@@ -158,7 +158,7 @@ export default function LoginPage() {
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Aarav Sharma"
+                    placeholder="John Doe"
                     className={`w-full rounded-xl border px-3.5 py-2.5 text-sm focus:border-[#FF5500] focus:outline-none ${
                       isLight
                         ? "border-stone-200 bg-stone-50 text-stone-900"
