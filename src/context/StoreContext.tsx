@@ -37,6 +37,8 @@ const STORAGE_KEYS = {
 export interface AuthUser {
   email: string;
   name: string;
+  phone?: string;
+  address?: string;
   role: "customer" | "admin";
 }
 
@@ -270,13 +272,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const u = authRes.data.user;
         const { data: prof } = await supabase
           .from("profiles")
-          .select("full_name, role")
+          .select("full_name, phone, default_address, role")
           .eq("id", u.id)
           .maybeSingle();
         if (!cancelled) {
           setAuthUser({
             email: u.email ?? "",
-            name: prof?.full_name || u.email?.split("@")[0] || "Customer",
+            name:
+              prof?.full_name ||
+              (u.user_metadata?.full_name as string | undefined) ||
+              u.email?.split("@")[0] ||
+              "Customer",
+            phone:
+              prof?.phone ||
+              (u.user_metadata?.phone as string | undefined) ||
+              undefined,
+            address: prof?.default_address || undefined,
             role: prof?.role === "admin" ? "admin" : "customer",
           });
         }
@@ -536,9 +547,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (error) {
           return { ok: false, error: error.message };
         }
+        const userId = data.user?.id;
+        let prof: { full_name?: string | null; phone?: string | null; default_address?: string | null } | null = null;
+        if (userId) {
+          const { data: p } = await supabase
+            .from("profiles")
+            .select("full_name, phone, default_address")
+            .eq("id", userId)
+            .maybeSingle();
+          prof = p;
+        }
         setAuthUser({
           email: data.user?.email ?? cleanEmail,
-          name: name?.trim() || cleanEmail.split("@")[0],
+          name:
+            prof?.full_name ||
+            (data.user?.user_metadata?.full_name as string | undefined) ||
+            name?.trim() ||
+            cleanEmail.split("@")[0],
+          phone:
+            prof?.phone ||
+            (data.user?.user_metadata?.phone as string | undefined) ||
+            undefined,
+          address: prof?.default_address || undefined,
           role: "customer",
         });
         return { ok: true };
@@ -599,6 +629,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setAuthUser({
         email: cleanEmail,
         name: cleanName,
+        phone: cleanPhone,
+        address: cleanAddress ?? undefined,
         role: "customer",
       });
       return { ok: true };

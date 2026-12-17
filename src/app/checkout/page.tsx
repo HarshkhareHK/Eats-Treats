@@ -40,12 +40,12 @@ export default function CheckoutPage() {
     setFulfillmentType,
     clearCart,
   } = useCart();
-  const { settings, placeOrder } = useStore();
+  const { settings, placeOrder, authUser } = useStore();
 
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
-  const [customerEmail, setCustomerEmail] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [customerName, setCustomerName] = useState(authUser?.name ?? "");
+  const [customerPhone, setCustomerPhone] = useState(authUser?.phone ?? "");
+  const [customerEmail, setCustomerEmail] = useState(authUser?.email ?? "");
+  const [deliveryAddress, setDeliveryAddress] = useState(authUser?.address ?? "");
   const [scheduledSlot, setScheduledSlot] = useState(PICKUP_SLOTS[0]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("gpay");
   const [gpayUtr, setGpayUtr] = useState("");
@@ -54,6 +54,14 @@ export default function CheckoutPage() {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!authUser) return;
+    setCustomerName((prev) => prev || authUser.name || "");
+    setCustomerPhone((prev) => prev || authUser.phone || "");
+    setCustomerEmail((prev) => prev || authUser.email || "");
+    setDeliveryAddress((prev) => prev || authUser.address || "");
+  }, [authUser]);
 
   const gpayUpiId =
     process.env.NEXT_PUBLIC_GPAY_UPI_ID || "eatsandtreats@okicici";
