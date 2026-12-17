@@ -153,7 +153,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         status: (row.status as OrderStatus) ?? "received",
         fulfillment_type: (row.fulfillment_type as OrderRecord["fulfillment_type"]) ?? "delivery",
         scheduled_slot: (row.scheduled_slot as string) ?? "ASAP (30 min)",
-        payment_method: (row.payment_method as OrderRecord["payment_method"]) ?? "razorpay",
+        payment_method: (row.payment_method as OrderRecord["payment_method"]) ?? "gpay",
         payment_status: (row.payment_status as OrderRecord["payment_status"]) ?? "paid",
         subtotal_paise: Number(row.subtotal_paise ?? 0),
         discount_paise: Number(row.discount_paise ?? 0),

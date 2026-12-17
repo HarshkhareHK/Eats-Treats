@@ -8,7 +8,6 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  CreditCard,
   ExternalLink,
   MapPin,
   Smartphone,
@@ -150,8 +149,7 @@ export default function CheckoutPage() {
           : scheduledSlot,
       payment_method: paymentMethod,
       payment_status:
-        paymentMethod === "razorpay" ||
-        (paymentMethod === "gpay" && Boolean(gpayUtr.trim()))
+        paymentMethod === "gpay" && Boolean(gpayUtr.trim())
           ? "paid"
           : "pending",
       subtotal_paise: subtotalPaise,
@@ -340,7 +338,7 @@ export default function CheckoutPage() {
             <h2 className="font-display text-lg font-bold text-white">
               3. Payment Method
             </h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => setPaymentMethod("gpay")}
@@ -352,27 +350,9 @@ export default function CheckoutPage() {
               >
                 <Smartphone className="h-5 w-5 shrink-0 text-emerald-400" />
                 <div>
-                  <p className="text-sm font-bold">Google Pay</p>
+                  <p className="text-sm font-bold">Google Pay (UPI)</p>
                   <p className="text-[11px] text-stone-400">
-                    Scan QR or UPI App
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("razorpay")}
-                className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition ${
-                  paymentMethod === "razorpay"
-                    ? "border-[#FF5500] bg-[#FF5500]/15 text-white"
-                    : "border-white/10 bg-black/40 text-stone-400"
-                }`}
-              >
-                <CreditCard className="h-5 w-5 shrink-0 text-[#FF5500]" />
-                <div>
-                  <p className="text-sm font-bold">Razorpay</p>
-                  <p className="text-[11px] text-stone-400">
-                    Cards, NetBanking
+                    Scan QR or pay via UPI App
                   </p>
                 </div>
               </button>

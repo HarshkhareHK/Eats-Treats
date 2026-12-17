@@ -133,7 +133,7 @@ export function Footer() {
               <li className="flex items-start gap-2.5">
                 <Utensils className="mt-0.5 h-4 w-4 shrink-0 text-[#FF5500]" />
                 <span>
-                  Google Pay (UPI), Razorpay &amp; Cash on Delivery
+                  Google Pay (UPI) &amp; Cash on Delivery
                 </span>
               </li>
             </ul>

@@ -347,7 +347,7 @@ export const INITIAL_DEMO_ORDERS: OrderRecord[] = [
     order_number: "ET-4821",
     fulfillment_type: "delivery",
     scheduled_slot: "ASAP (25-35 min)",
-    payment_method: "razorpay",
+    payment_method: "gpay",
     payment_status: "paid",
     status: "preparing",
     subtotal_paise: 77800,
