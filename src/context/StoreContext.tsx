@@ -291,6 +291,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             role: prof?.role === "admin" ? "admin" : "customer",
           });
         }
+      } else if (!cancelled) {
+        setAuthUser(null);
       }
       await refreshOrdersFromSupabase();
     }
