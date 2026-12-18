@@ -8,14 +8,11 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  CreditCard,
   ExternalLink,
   MapPin,
-  ShieldCheck,
   Smartphone,
   Store,
   Wallet,
-  X,
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useStore } from "@/context/StoreContext";
@@ -28,40 +25,6 @@ const PICKUP_SLOTS = [
   "In 45 min",
   "In 60 min",
 ];
-
-interface RazorpaySuccessResponse {
-  razorpay_order_id: string;
-  razorpay_payment_id: string;
-  razorpay_signature: string;
-}
-
-interface RazorpayInstance {
-  open: () => void;
-}
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
-  }
-}
-
-function loadRazorpayScript(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (typeof window === "undefined") {
-      resolve(false);
-      return;
-    }
-    if (window.Razorpay) {
-      resolve(true);
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -91,13 +54,6 @@ export default function CheckoutPage() {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [dummyGatewayOrder, setDummyGatewayOrder] = useState<{
-    orderId: string;
-    amount: number;
-  } | null>(null);
-  const [dummyMethod, setDummyMethod] = useState<"upi" | "card" | "netbanking">(
-    "upi"
-  );
 
   useEffect(() => {
     if (!authUser) return;
@@ -160,83 +116,7 @@ export default function CheckoutPage() {
   const belowMinOrder =
     fulfillmentType === "delivery" && subtotalPaise < settings.min_order_paise;
 
-  const finalizeOrder = (
-    paymentStatus: "paid" | "pending",
-    paymentRef?: string
-  ) => {
-    const combinedNotes = [
-      notes.trim(),
-      paymentMethod === "gpay" && gpayUtr.trim()
-        ? `GPay UTR: ${gpayUtr.trim()}`
-        : "",
-      paymentRef ? `Payment Ref: ${paymentRef}` : "",
-    ]
-      .filter(Boolean)
-      .join(" | ");
-
-    const created = placeOrder({
-      fulfillment_type: fulfillmentType,
-      scheduled_slot:
-        fulfillmentType === "delivery"
-          ? `ASAP (${settings.estimated_delivery_minutes} min)`
-          : scheduledSlot,
-      payment_method: paymentMethod,
-      payment_status: paymentStatus,
-      subtotal_paise: subtotalPaise,
-      discount_paise: discountPaise,
-      delivery_fee_paise: deliveryFeePaise,
-      tax_paise: taxPaise,
-      total_paise: totalPaise,
-      promo_code: appliedPromoCode,
-      customer_name: customerName.trim(),
-      customer_phone: customerPhone.trim(),
-      customer_email: customerEmail.trim() || undefined,
-      delivery_address:
-        fulfillmentType === "delivery"
-          ? deliveryAddress.trim()
-          : "Self Pickup — Eats&Treats, Connaught Place, Delhi",
-      notes: combinedNotes || undefined,
-      items,
-    });
-
-    clearCart();
-    router.push(`/orders/${created.id}`);
-  };
-
-  const handleDummyPayment = async (succeed: boolean) => {
-    if (!dummyGatewayOrder) return;
-    if (!succeed) {
-      setDummyGatewayOrder(null);
-      setSubmitting(false);
-      setError("Simulated payment failed. You can retry or choose COD.");
-      return;
-    }
-
-    const dummyPaymentId = `pay_dummy_${Date.now()}`;
-    const verifyRes = await fetch("/api/razorpay/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        mode: "dummy",
-        razorpay_order_id: dummyGatewayOrder.orderId,
-        razorpay_payment_id: dummyPaymentId,
-        razorpay_signature: "dummy_sig",
-      }),
-    });
-    const verifyData = (await verifyRes.json()) as {
-      verified?: boolean;
-      error?: string;
-    };
-    setDummyGatewayOrder(null);
-    if (!verifyRes.ok || !verifyData.verified) {
-      setSubmitting(false);
-      setError(verifyData.error || "Payment verification failed.");
-      return;
-    }
-    finalizeOrder("paid", `${dummyMethod.toUpperCase()} • ${dummyPaymentId}`);
-  };
-
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -259,93 +139,46 @@ export default function CheckoutPage() {
       return;
     }
 
+    const combinedNotes = [
+      notes.trim(),
+      paymentMethod === "gpay" && gpayUtr.trim()
+        ? `GPay UTR: ${gpayUtr.trim()}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" | ");
+
     setSubmitting(true);
+    const created = placeOrder({
+      fulfillment_type: fulfillmentType,
+      scheduled_slot:
+        fulfillmentType === "delivery"
+          ? `ASAP (${settings.estimated_delivery_minutes} min)`
+          : scheduledSlot,
+      payment_method: paymentMethod,
+      payment_status:
+        paymentMethod === "gpay" && Boolean(gpayUtr.trim())
+          ? "paid"
+          : "pending",
+      subtotal_paise: subtotalPaise,
+      discount_paise: discountPaise,
+      delivery_fee_paise: deliveryFeePaise,
+      tax_paise: taxPaise,
+      total_paise: totalPaise,
+      promo_code: appliedPromoCode,
+      customer_name: customerName.trim(),
+      customer_phone: customerPhone.trim(),
+      customer_email: customerEmail.trim() || undefined,
+      delivery_address:
+        fulfillmentType === "delivery"
+          ? deliveryAddress.trim()
+          : "Self Pickup — Eats&Treats, Connaught Place, Delhi",
+      notes: combinedNotes || undefined,
+      items,
+    });
 
-    if (paymentMethod !== "razorpay") {
-      finalizeOrder(
-        paymentMethod === "gpay" && Boolean(gpayUtr.trim()) ? "paid" : "pending"
-      );
-      return;
-    }
-
-    try {
-      const res = await fetch("/api/razorpay/create-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amountPaise: totalPaise,
-          receipt: `et_${Date.now()}`,
-        }),
-      });
-      const data = (await res.json()) as {
-        mode?: "live" | "dummy";
-        orderId?: string;
-        amount?: number;
-        currency?: string;
-        keyId?: string;
-        error?: string;
-      };
-
-      if (!res.ok || !data.orderId) {
-        setError(data.error || "Could not start payment.");
-        setSubmitting(false);
-        return;
-      }
-
-      if (data.mode === "dummy") {
-        setDummyGatewayOrder({
-          orderId: data.orderId,
-          amount: data.amount ?? totalPaise,
-        });
-        return;
-      }
-
-      const loaded = await loadRazorpayScript();
-      if (!loaded || !window.Razorpay) {
-        setError("Failed to load Razorpay Checkout. Please retry.");
-        setSubmitting(false);
-        return;
-      }
-
-      const rzp = new window.Razorpay({
-        key: data.keyId,
-        amount: data.amount ?? totalPaise,
-        currency: data.currency ?? "INR",
-        name: settings.store_name || "Eats&Treats",
-        description: "Delhi Kitchen Order",
-        order_id: data.orderId,
-        prefill: {
-          name: customerName.trim(),
-          email: customerEmail.trim() || undefined,
-          contact: customerPhone.trim(),
-        },
-        theme: { color: "#FF5500" },
-        modal: {
-          ondismiss: () => setSubmitting(false),
-        },
-        handler: async (response: RazorpaySuccessResponse) => {
-          const verifyRes = await fetch("/api/razorpay/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mode: "live", ...response }),
-          });
-          const verifyData = (await verifyRes.json()) as {
-            verified?: boolean;
-            error?: string;
-          };
-          if (!verifyRes.ok || !verifyData.verified) {
-            setError(verifyData.error || "Payment signature verification failed.");
-            setSubmitting(false);
-            return;
-          }
-          finalizeOrder("paid", response.razorpay_payment_id);
-        },
-      });
-      rzp.open();
-    } catch {
-      setError("Network error while initializing payment.");
-      setSubmitting(false);
-    }
+    clearCart();
+    router.push(`/orders/${created.id}`);
   };
 
   return (
@@ -513,25 +346,7 @@ export default function CheckoutPage() {
             <h2 className="font-display text-lg font-bold text-white">
               3. Payment Method
             </h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("razorpay")}
-                className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition ${
-                  paymentMethod === "razorpay"
-                    ? "border-[#FF5500] bg-[#FF5500]/15 text-white"
-                    : "border-white/10 bg-black/40 text-stone-400"
-                }`}
-              >
-                <CreditCard className="h-5 w-5 shrink-0 text-[#FF5500]" />
-                <div>
-                  <p className="text-sm font-bold">Online Payment</p>
-                  <p className="text-[11px] text-stone-400">
-                    UPI, Cards, NetBanking
-                  </p>
-                </div>
-              </button>
-
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => setPaymentMethod("gpay")}
@@ -543,9 +358,9 @@ export default function CheckoutPage() {
               >
                 <Smartphone className="h-5 w-5 shrink-0 text-emerald-400" />
                 <div>
-                  <p className="text-sm font-bold">GPay QR</p>
+                  <p className="text-sm font-bold">Google Pay (UPI)</p>
                   <p className="text-[11px] text-stone-400">
-                    Scan QR or UPI App
+                    Scan QR or pay via UPI App
                   </p>
                 </div>
               </button>
@@ -727,80 +542,6 @@ export default function CheckoutPage() {
           </div>
         </div>
       </form>
-
-      {dummyGatewayOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#151519] p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF5500] text-white">
-                  <ShieldCheck className="h-5 w-5" />
-                </span>
-                <div>
-                  <p className="text-sm font-extrabold text-white">
-                    Eats&amp;Treats Payment Gateway
-                  </p>
-                  <p className="text-[11px] text-stone-400">
-                    Demo / Sandbox Mode • Order {dummyGatewayOrder.orderId}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setDummyGatewayOrder(null);
-                  setSubmitting(false);
-                }}
-                className="rounded-lg p-1 text-stone-400 hover:bg-white/10"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="my-5 rounded-2xl border border-white/10 bg-black/40 p-4">
-              <p className="text-xs text-stone-400">Amount Payable</p>
-              <p className="mt-1 font-display text-2xl font-extrabold text-[#FF5500]">
-                {formatINR(dummyGatewayOrder.amount)}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              {(["upi", "card", "netbanking"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setDummyMethod(m)}
-                  className={`rounded-xl border py-2.5 text-xs font-bold uppercase transition ${
-                    dummyMethod === m
-                      ? "border-[#FF5500] bg-[#FF5500]/15 text-white"
-                      : "border-white/10 bg-black/40 text-stone-400"
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-5 flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={() => handleDummyPayment(true)}
-                className="w-full rounded-xl bg-[#FF5500] py-3 text-sm font-extrabold text-white transition hover:bg-[#ff6a1f]"
-              >
-                Simulate Successful Payment •{" "}
-                {formatINR(dummyGatewayOrder.amount)}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDummyPayment(false)}
-                className="w-full rounded-xl border border-white/15 bg-black/40 py-2.5 text-xs font-semibold text-stone-300 transition hover:border-red-500/50"
-              >
-                Simulate Payment Failure
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
