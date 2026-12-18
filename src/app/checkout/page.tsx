@@ -7,7 +7,7 @@ import QRCode from "qrcode";
 import {
   Check,
   CheckCircle2,
-  Copy,
+  ChevronDown,
   ExternalLink,
   MapPin,
   Smartphone,
@@ -57,9 +57,8 @@ export default function CheckoutPage() {
   const [scheduledSlot, setScheduledSlot] = useState(PICKUP_SLOTS[0]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("gpay");
   const [upiApp, setUpiApp] = useState<UpiAppKey>("gpay");
-  const [gpayUtr, setGpayUtr] = useState("");
+  const [upiMenuOpen, setUpiMenuOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-  const [copiedUpi, setCopiedUpi] = useState(false);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -151,9 +150,7 @@ export default function CheckoutPage() {
     const combinedNotes = [
       notes.trim(),
       paymentMethod === "gpay"
-        ? `Online (${UPI_APPS[upiApp].shortLabel})${
-            gpayUtr.trim() ? ` • UTR: ${gpayUtr.trim()}` : ""
-          }`
+        ? `Online (${UPI_APPS[upiApp].shortLabel})`
         : "",
     ]
       .filter(Boolean)
@@ -167,10 +164,7 @@ export default function CheckoutPage() {
           ? `ASAP (${settings.estimated_delivery_minutes} min)`
           : scheduledSlot,
       payment_method: paymentMethod,
-      payment_status:
-        paymentMethod === "gpay" && Boolean(gpayUtr.trim())
-          ? "paid"
-          : "pending",
+      payment_status: "pending",
       subtotal_paise: subtotalPaise,
       discount_paise: discountPaise,
       delivery_fee_paise: deliveryFeePaise,
@@ -412,84 +406,78 @@ export default function CheckoutPage() {
                     )}
                   </div>
 
-                  <div className="w-full flex-1 space-y-3 text-xs">
-                    <div>
-                      <label
-                        htmlFor="upi-app-select"
-                        className="mb-1.5 block text-xs font-semibold text-stone-300"
-                      >
+                  <div className="w-full flex-1 space-y-3.5 text-xs">
+                    <div className="relative">
+                      <span className="mb-1.5 block text-xs font-semibold text-stone-300">
                         Choose Payment App
-                      </label>
-                      <select
-                        id="upi-app-select"
-                        value={upiApp}
-                        onChange={(e) => setUpiApp(e.target.value as UpiAppKey)}
-                        className="w-full rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm font-semibold text-white focus:border-[#FF5500] focus:outline-none"
+                      </span>
+                      <button
+                        type="button"
+                        aria-haspopup="listbox"
+                        aria-expanded={upiMenuOpen}
+                        onClick={() => setUpiMenuOpen((prev) => !prev)}
+                        className="flex w-full items-center justify-between rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm font-semibold text-white transition hover:border-[#FF5500] focus:border-[#FF5500] focus:outline-none"
                       >
-                        <option value="gpay">Google Pay (GPay)</option>
-                        <option value="paytm">Paytm</option>
-                        <option value="phonepe">PhonePe</option>
-                      </select>
+                        <span>{UPI_APPS[upiApp].label}</span>
+                        <ChevronDown
+                          className={`h-4 w-4 text-stone-400 transition-transform ${
+                            upiMenuOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+
+                      {upiMenuOpen && (
+                        <div
+                          role="listbox"
+                          className="absolute left-0 right-0 top-full z-20 mt-1.5 overflow-hidden rounded-xl border border-white/15 bg-[#151519] p-1 shadow-xl"
+                        >
+                          {(Object.keys(UPI_APPS) as UpiAppKey[]).map((key) => {
+                            const selected = upiApp === key;
+                            return (
+                              <button
+                                key={key}
+                                type="button"
+                                role="option"
+                                aria-selected={selected}
+                                onClick={() => {
+                                  setUpiApp(key);
+                                  setUpiMenuOpen(false);
+                                }}
+                                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-medium transition ${
+                                  selected
+                                    ? "bg-[#FF5500]/15 font-semibold text-white"
+                                    : "text-stone-300 hover:bg-white/5"
+                                }`}
+                              >
+                                <span>{UPI_APPS[key].label}</span>
+                                {selected && (
+                                  <Check className="h-4 w-4 text-[#FF5500]" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     <div>
                       <p className="text-sm font-bold text-white">
-                        Pay {formatINR(totalPaise)} via{" "}
-                        {UPI_APPS[upiApp].label}
+                        Pay {formatINR(totalPaise)} via {UPI_APPS[upiApp].label}
                       </p>
-                      <p className="mt-0.5 text-stone-400">
-                        Scan with {UPI_APPS[upiApp].shortLabel} (or any UPI app)
-                        or open the app directly on mobile.
+                      <p className="mt-1 text-stone-400">
+                        Scan the QR code with {UPI_APPS[upiApp].shortLabel} or
+                        open the app directly on mobile.
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <code className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 font-mono text-xs font-semibold text-white">
-                        {gpayUpiId}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(gpayUpiId);
-                          setCopiedUpi(true);
-                          setTimeout(() => setCopiedUpi(false), 1800);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-[#FF5500]"
-                      >
-                        {copiedUpi ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-[#FF5500]" />
-                            Copied
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" />
-                            Copy UPI ID
-                          </>
-                        )}
-                      </button>
-
+                    <div>
                       <a
                         href={upiUri}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF5500] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#ff6a1f]"
+                        className="inline-flex items-center gap-2 rounded-xl bg-[#FF5500] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#ff6a1f]"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         Open {UPI_APPS[upiApp].shortLabel}
                       </a>
-                    </div>
-
-                    <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-stone-300">
-                        {UPI_APPS[upiApp].shortLabel} / UPI Transaction ID (UTR)
-                        — optional
-                      </label>
-                      <input
-                        type="text"
-                        value={gpayUtr}
-                        onChange={(e) => setGpayUtr(e.target.value)}
-                        placeholder="e.g. 435112894012 (12-digit UPI ref)"
-                        className="w-full rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm text-white placeholder:text-stone-500 focus:border-[#FF5500] focus:outline-none"
-                      />
                     </div>
                   </div>
                 </div>
