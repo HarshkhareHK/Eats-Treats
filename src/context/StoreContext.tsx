@@ -35,6 +35,7 @@ const STORAGE_KEYS = {
 };
 
 export interface AuthUser {
+  id?: string;
   email: string;
   name: string;
   phone?: string;
@@ -70,6 +71,7 @@ interface StoreContextValue {
       order_number?: string;
     }
   ) => OrderRecord;
+  upsertOrderInState: (order: OrderRecord) => void;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   getOrderById: (idOrNumber: string) => OrderRecord | undefined;
 }
@@ -164,11 +166,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return {
         id: String(row.id),
         order_number: String(row.order_number),
+        user_id: (row.user_id as string | null) ?? null,
         status: (row.status as OrderStatus) ?? "received",
         fulfillment_type: (row.fulfillment_type as OrderRecord["fulfillment_type"]) ?? "delivery",
         scheduled_slot: (row.scheduled_slot as string) ?? "ASAP (30 min)",
         payment_method: (row.payment_method as OrderRecord["payment_method"]) ?? "gpay",
-        payment_status: (row.payment_status as OrderRecord["payment_status"]) ?? "paid",
+        payment_status: (row.payment_status as OrderRecord["payment_status"]) ?? "pending",
+        razorpay_order_id: (row.razorpay_order_id as string | null) ?? null,
+        razorpay_payment_id: (row.razorpay_payment_id as string | null) ?? null,
         subtotal_paise: Number(row.subtotal_paise ?? 0),
         discount_paise: Number(row.discount_paise ?? 0),
         delivery_fee_paise: Number(row.delivery_fee_paise ?? 0),
@@ -210,7 +215,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
 
     if (mapped.length > 0) {
-      setOrders(mapped);
+      setOrders((prev) => {
+        const mappedIds = new Set(mapped.map((o) => o.id));
+        const cutoff = Date.now() - 30_000;
+        const recentLocal = prev.filter(
+          (o) => !mappedIds.has(o.id) && new Date(o.created_at).getTime() >= cutoff
+        );
+        return [...recentLocal, ...mapped];
+      });
     }
   }, [supabase]);
 
@@ -282,6 +294,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           .maybeSingle();
         if (!cancelled) {
           setAuthUser({
+            id: u.id,
             email: u.email ?? "",
             name:
               prof?.full_name ||
@@ -522,6 +535,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [supabase]
   );
 
+  const upsertOrderInState = useCallback((order: OrderRecord) => {
+    setOrders((prev) => {
+      const exists = prev.some((o) => o.id === order.id);
+      if (exists) {
+        return prev.map((o) => (o.id === order.id ? order : o));
+      }
+      playChime();
+      return [order, ...prev];
+    });
+  }, []);
+
   const updateOrderStatus = useCallback(
     (orderId: string, status: OrderStatus) => {
       setOrders((prev) =>
@@ -576,6 +600,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           prof = p;
         }
         setAuthUser({
+          id: userId,
           email: data.user?.email ?? cleanEmail,
           name:
             prof?.full_name ||
@@ -622,6 +647,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         };
       }
 
+      let registeredUserId: string | undefined;
       if (supabase) {
         const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
@@ -638,6 +664,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return { ok: false, error: error.message };
         }
         if (data.user) {
+          registeredUserId = data.user.id;
           await supabase.from("profiles").upsert({
             id: data.user.id,
             full_name: cleanName,
@@ -649,6 +676,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
 
       setAuthUser({
+        id: registeredUserId,
         email: cleanEmail,
         name: cleanName,
         phone: cleanPhone,
@@ -688,6 +716,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           };
         }
         setAuthUser({
+          id: userId,
           email: data.user?.email ?? cleanEmail,
           name: prof.full_name || "Kitchen Admin",
           role: "admin",
@@ -741,6 +770,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       upsertMenuItem,
       upsertPromoCode,
       placeOrder,
+      upsertOrderInState,
       updateOrderStatus,
       getOrderById,
     }),
@@ -761,6 +791,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       upsertMenuItem,
       upsertPromoCode,
       placeOrder,
+      upsertOrderInState,
       updateOrderStatus,
       getOrderById,
     ]

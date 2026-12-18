@@ -20,7 +20,11 @@ export default function OrdersPage() {
   // guest session) see everything already scoped by Supabase RLS.
   const visibleOrders =
     authUser && authUser.role !== "admin"
-      ? orders.filter((order) => order.customer_email === authUser.email)
+      ? orders.filter((order) =>
+          authUser.id && order.user_id
+            ? order.user_id === authUser.id
+            : order.customer_email === authUser.email
+        )
       : orders;
 
   return (

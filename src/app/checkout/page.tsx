@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
@@ -94,7 +94,7 @@ export default function CheckoutPage() {
     setFulfillmentType,
     clearCart,
   } = useCart();
-  const { settings, placeOrder, authUser } = useStore();
+  const { settings, placeOrder, upsertOrderInState, authUser, isSupabaseLive } = useStore();
 
   const [customerName, setCustomerName] = useState(authUser?.name ?? "");
   const [customerPhone, setCustomerPhone] = useState(authUser?.phone ?? "");
@@ -108,6 +108,7 @@ export default function CheckoutPage() {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const paymentHandledRef = useRef(false);
 
   useEffect(() => {
     if (!authUser) return;
@@ -238,54 +239,123 @@ export default function CheckoutPage() {
         : `Online (${UPI_APPS[upiApp].shortLabel})`;
 
     const combinedNotes = [notes.trim(), onlineTag].filter(Boolean).join(" | ");
+    const resolvedPaymentMethod: PaymentMethod = payViaRazorpay ? "razorpay" : paymentMethod;
+    const scheduledSlotValue =
+      fulfillmentType === "delivery"
+        ? `ASAP (${settings.estimated_delivery_minutes} min)`
+        : scheduledSlot;
+    const deliveryAddressValue =
+      fulfillmentType === "delivery"
+        ? deliveryAddress.trim()
+        : "Self Pickup — Eats&Treats, Connaught Place, Delhi";
 
-    const basePayload = {
-      fulfillment_type: fulfillmentType,
-      scheduled_slot:
-        fulfillmentType === "delivery"
-          ? `ASAP (${settings.estimated_delivery_minutes} min)`
-          : scheduledSlot,
-      payment_method: paymentMethod,
-      subtotal_paise: subtotalPaise,
-      discount_paise: discountPaise,
-      delivery_fee_paise: deliveryFeePaise,
-      tax_paise: taxPaise,
-      total_paise: totalPaise,
-      promo_code: appliedPromoCode,
-      customer_name: customerName.trim(),
-      customer_phone: customerPhone.trim(),
-      customer_email: customerEmail.trim() || undefined,
-      delivery_address:
-        fulfillmentType === "delivery"
-          ? deliveryAddress.trim()
-          : "Self Pickup — Eats&Treats, Connaught Place, Delhi",
-      notes: combinedNotes || undefined,
-      items,
-    };
-
-    const finalizeOrder = (
-      extra: {
-        payment_status: "pending" | "paid";
-        id?: string;
-        order_number?: string;
-        razorpay_order_id?: string;
-        razorpay_payment_id?: string;
+    const createOrderServerSide = async () => {
+      const res = await fetch("/api/orders/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fulfillment_type: fulfillmentType,
+          scheduled_slot: scheduledSlotValue,
+          payment_method: resolvedPaymentMethod,
+          promo_code: appliedPromoCode,
+          customer_name: customerName.trim(),
+          customer_phone: customerPhone.trim(),
+          customer_email: customerEmail.trim() || undefined,
+          delivery_address: deliveryAddressValue,
+          notes: combinedNotes || undefined,
+          items: items.map((ci) => ({
+            menuItemId: ci.item.id,
+            quantity: ci.quantity,
+            selectedOptions: ci.selectedOptions,
+            selectedAddons: ci.selectedAddons,
+            specialInstructions: ci.specialInstructions,
+          })),
+        }),
+      });
+      const data = (await res.json()) as {
+        order?: {
+          id: string;
+          order_number: string;
+          user_id?: string | null;
+          status: "received";
+          fulfillment_type: "delivery" | "pickup";
+          scheduled_slot: string;
+          payment_method: PaymentMethod;
+          payment_status: "pending" | "paid";
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string | null;
+          subtotal_paise: number;
+          discount_paise: number;
+          delivery_fee_paise: number;
+          tax_paise: number;
+          total_paise: number;
+          promo_code: string | null;
+          customer_name: string;
+          customer_phone: string;
+          customer_email?: string;
+          delivery_address?: string;
+          notes?: string;
+          created_at: string;
+        };
+        razorpay?: {
+          orderId: string;
+          amount: number;
+          currency: string;
+          keyId: string;
+        } | null;
+        error?: string;
+      };
+      if (!res.ok || !data.order) {
+        throw new Error(data.error || "Could not create order. Please try again.");
       }
-    ) => {
-      const created = placeOrder({ ...basePayload, ...extra });
-      clearCart();
-      router.push(`/orders/${created.id}`);
+      const hydratedOrder = {
+        ...data.order,
+        items,
+      };
+      upsertOrderInState(hydratedOrder);
+      return { order: hydratedOrder, razorpay: data.razorpay ?? null };
     };
 
-    // Cash on delivery (or online fallback without Razorpay) — place immediately.
+    // Cash on delivery (or online fallback without Razorpay) — persist & redirect.
     if (!payViaRazorpay) {
       setSubmitting(true);
-      finalizeOrder({ payment_status: "pending" });
+      try {
+        if (isSupabaseLive) {
+          const { order } = await createOrderServerSide();
+          clearCart();
+          router.push(`/orders/${order.id}`);
+        } else {
+          const created = placeOrder({
+            fulfillment_type: fulfillmentType,
+            scheduled_slot: scheduledSlotValue,
+            payment_method: resolvedPaymentMethod,
+            payment_status: "pending",
+            subtotal_paise: subtotalPaise,
+            discount_paise: discountPaise,
+            delivery_fee_paise: deliveryFeePaise,
+            tax_paise: taxPaise,
+            total_paise: totalPaise,
+            promo_code: appliedPromoCode,
+            customer_name: customerName.trim(),
+            customer_phone: customerPhone.trim(),
+            customer_email: customerEmail.trim() || undefined,
+            delivery_address: deliveryAddressValue,
+            notes: combinedNotes || undefined,
+            items,
+          });
+          clearCart();
+          router.push(`/orders/${created.id}`);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not place order. Please try again.");
+        setSubmitting(false);
+      }
       return;
     }
 
-    // Real Razorpay payment flow.
+    // Real Razorpay payment flow: persist order server-side BEFORE opening Checkout.
     setSubmitting(true);
+    paymentHandledRef.current = false;
     try {
       const scriptReady = await loadRazorpayScript();
       if (!scriptReady || !window.Razorpay) {
@@ -294,42 +364,20 @@ export default function CheckoutPage() {
         return;
       }
 
-      const orderId =
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `ord-${Date.now()}`;
-      const orderNumber = `ET-${Math.floor(1000 + Math.random() * 9000)}`;
-
-      const res = await fetch("/api/razorpay/order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amountPaise: totalPaise,
-          receipt: orderNumber,
-          orderNumber,
-        }),
-      });
-      const data = (await res.json()) as {
-        orderId?: string;
-        amount?: number;
-        currency?: string;
-        keyId?: string;
-        error?: string;
-      };
-
-      if (!res.ok || !data.orderId || !data.keyId) {
-        setError(data.error || "Could not start the payment. Please try again.");
+      const { order: createdOrder, razorpay: rzpData } = await createOrderServerSide();
+      if (!rzpData?.orderId || !rzpData?.keyId) {
+        setError("Could not start the payment. Please try again.");
         setSubmitting(false);
         return;
       }
 
       const rzp = new window.Razorpay({
-        key: data.keyId,
-        amount: data.amount ?? totalPaise,
-        currency: data.currency ?? "INR",
-        order_id: data.orderId,
+        key: rzpData.keyId,
+        amount: rzpData.amount,
+        currency: rzpData.currency,
+        order_id: rzpData.orderId,
         name: gpayMerchantName,
-        description: "Eats&Treats Order",
+        description: `Eats&Treats Order ${createdOrder.order_number}`,
         prefill: {
           name: customerName.trim(),
           email: customerEmail.trim() || undefined,
@@ -337,28 +385,36 @@ export default function CheckoutPage() {
         },
         theme: { color: "#FF5500" },
         handler: async (response: RazorpaySuccess) => {
+          if (paymentHandledRef.current) return;
+          paymentHandledRef.current = true;
           try {
             const verifyRes = await fetch("/api/razorpay/verify", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(response),
+              body: JSON.stringify({
+                ...response,
+                orderId: createdOrder.id,
+              }),
             });
             const verifyData = (await verifyRes.json()) as { verified?: boolean };
             if (verifyData.verified) {
-              finalizeOrder({
+              upsertOrderInState({
+                ...createdOrder,
                 payment_status: "paid",
-                id: orderId,
-                order_number: orderNumber,
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
               });
+              clearCart();
+              router.push(`/orders/${createdOrder.id}`);
             } else {
+              paymentHandledRef.current = false;
               setError(
                 "Payment could not be verified. If money was deducted it will be refunded — please contact us."
               );
               setSubmitting(false);
             }
           } catch {
+            paymentHandledRef.current = false;
             setError("Payment verification failed. Please contact support.");
             setSubmitting(false);
           }
@@ -370,8 +426,8 @@ export default function CheckoutPage() {
         setSubmitting(false);
       });
       rzp.open();
-    } catch {
-      setError("Something went wrong while starting the payment.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong while starting the payment.");
       setSubmitting(false);
     }
   };

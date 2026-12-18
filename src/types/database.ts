@@ -7,7 +7,7 @@ export type OrderStatus =
 
 export type DietaryType = "veg" | "non-veg" | "vegan";
 export type FulfillmentType = "delivery" | "pickup";
-export type PaymentMethod = "gpay" | "cod";
+export type PaymentMethod = "gpay" | "razorpay" | "cod";
 export type UserRole = "customer" | "admin";
 
 export interface CustomizationChoice {
@@ -96,6 +96,7 @@ export interface PromoCode {
 
 export interface OrderRecord {
   id: string;
+  user_id?: string | null;
   order_number: string;
   fulfillment_type: FulfillmentType;
   scheduled_slot: string;
