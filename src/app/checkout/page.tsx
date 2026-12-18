@@ -26,6 +26,14 @@ const PICKUP_SLOTS = [
   "In 60 min",
 ];
 
+type UpiAppKey = "gpay" | "paytm" | "phonepe";
+
+const UPI_APPS: Record<UpiAppKey, { label: string; shortLabel: string }> = {
+  gpay: { label: "Google Pay (GPay)", shortLabel: "GPay" },
+  paytm: { label: "Paytm", shortLabel: "Paytm" },
+  phonepe: { label: "PhonePe", shortLabel: "PhonePe" },
+};
+
 export default function CheckoutPage() {
   const router = useRouter();
   const {
@@ -48,6 +56,7 @@ export default function CheckoutPage() {
   const [deliveryAddress, setDeliveryAddress] = useState(authUser?.address ?? "");
   const [scheduledSlot, setScheduledSlot] = useState(PICKUP_SLOTS[0]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("gpay");
+  const [upiApp, setUpiApp] = useState<UpiAppKey>("gpay");
   const [gpayUtr, setGpayUtr] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
@@ -141,8 +150,10 @@ export default function CheckoutPage() {
 
     const combinedNotes = [
       notes.trim(),
-      paymentMethod === "gpay" && gpayUtr.trim()
-        ? `GPay UTR: ${gpayUtr.trim()}`
+      paymentMethod === "gpay"
+        ? `Online (${UPI_APPS[upiApp].shortLabel})${
+            gpayUtr.trim() ? ` • UTR: ${gpayUtr.trim()}` : ""
+          }`
         : "",
     ]
       .filter(Boolean)
@@ -358,9 +369,9 @@ export default function CheckoutPage() {
               >
                 <Smartphone className="h-5 w-5 shrink-0 text-emerald-400" />
                 <div>
-                  <p className="text-sm font-bold">Google Pay (UPI)</p>
+                  <p className="text-sm font-bold">Online Payment</p>
                   <p className="text-[11px] text-stone-400">
-                    Scan QR or pay via UPI App
+                    GPay, Paytm, PhonePe (UPI)
                   </p>
                 </div>
               </button>
@@ -403,12 +414,32 @@ export default function CheckoutPage() {
 
                   <div className="w-full flex-1 space-y-3 text-xs">
                     <div>
+                      <label
+                        htmlFor="upi-app-select"
+                        className="mb-1.5 block text-xs font-semibold text-stone-300"
+                      >
+                        Choose Payment App
+                      </label>
+                      <select
+                        id="upi-app-select"
+                        value={upiApp}
+                        onChange={(e) => setUpiApp(e.target.value as UpiAppKey)}
+                        className="w-full rounded-xl border border-white/15 bg-black/50 px-3.5 py-2.5 text-sm font-semibold text-white focus:border-[#FF5500] focus:outline-none"
+                      >
+                        <option value="gpay">Google Pay (GPay)</option>
+                        <option value="paytm">Paytm</option>
+                        <option value="phonepe">PhonePe</option>
+                      </select>
+                    </div>
+
+                    <div>
                       <p className="text-sm font-bold text-white">
-                        Pay {formatINR(totalPaise)} via Google Pay
+                        Pay {formatINR(totalPaise)} via{" "}
+                        {UPI_APPS[upiApp].label}
                       </p>
                       <p className="mt-0.5 text-stone-400">
-                        Scan with Google Pay (or any UPI app) or open the app
-                        directly on mobile.
+                        Scan with {UPI_APPS[upiApp].shortLabel} (or any UPI app)
+                        or open the app directly on mobile.
                       </p>
                     </div>
 
@@ -443,13 +474,14 @@ export default function CheckoutPage() {
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF5500] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#ff6a1f]"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
-                        Open GPay / UPI App
+                        Open {UPI_APPS[upiApp].shortLabel}
                       </a>
                     </div>
 
                     <div>
                       <label className="mb-1.5 block text-xs font-semibold text-stone-300">
-                        GPay / UPI Transaction ID (UTR) — optional
+                        {UPI_APPS[upiApp].shortLabel} / UPI Transaction ID (UTR)
+                        — optional
                       </label>
                       <input
                         type="text"
