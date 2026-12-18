@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
+import { computePayURequestHash, getPayUConfig } from "@/lib/payu";
 import {
   DEFAULT_STORE_SETTINGS,
   INITIAL_PROMO_CODES,
@@ -30,6 +31,7 @@ interface CreateOrderBody {
   notes?: string;
   items?: Array<{
     cartItemId?: string;
+    menuItemId?: string;
     quantity?: number;
     selectedOptions?: SelectedOption[];
     selectedAddons?: AddonOption[];
@@ -69,7 +71,9 @@ export async function POST(request: Request) {
   const fulfillmentType: FulfillmentType =
     body.fulfillment_type === "pickup" ? "pickup" : "delivery";
   const paymentMethod: PaymentMethod =
-    body.payment_method === "razorpay" || body.payment_method === "gpay"
+    body.payment_method === "razorpay" ||
+    body.payment_method === "payu" ||
+    body.payment_method === "gpay"
       ? body.payment_method
       : "cod";
   const customerName = body.customer_name?.trim() ?? "";
@@ -145,7 +149,7 @@ export async function POST(request: Request) {
 
   for (const rawEntry of body.items) {
     const qty = Math.max(1, Math.min(50, Math.round(Number(rawEntry.quantity ?? 1))));
-    const reqId = rawEntry.item?.id ?? "";
+    const reqId = rawEntry.menuItemId ?? rawEntry.item?.id ?? "";
     const reqName = rawEntry.item?.name ?? "";
 
     const dbItem =
@@ -338,6 +342,66 @@ export async function POST(request: Request) {
     };
   }
 
+  let payuPayload: {
+    actionUrl: string;
+    fields: Record<string, string>;
+  } | null = null;
+  let payuTxnid: string | null = null;
+
+  if (paymentMethod === "payu") {
+    const payuConfig = getPayUConfig();
+    if (!payuConfig) {
+      return NextResponse.json(
+        { error: "PayU is not configured on the server." },
+        { status: 503 }
+      );
+    }
+
+    const reqUrl = new URL(request.url);
+    const forwardedHost = request.headers.get("x-forwarded-host");
+    const forwardedProto = request.headers.get("x-forwarded-proto") ?? "https";
+    const origin = forwardedHost
+      ? `${forwardedProto}://${forwardedHost}`
+      : reqUrl.origin;
+
+    payuTxnid = orderNumber;
+    const amountStr = (totalPaise / 100).toFixed(2);
+    const productinfo = `Eats&Treats Order ${orderNumber}`;
+    const firstname = customerName.split(" ")[0] || customerName;
+    const emailForPayU = customerEmail || "customer@eatsandtreats.in";
+    const callbackUrl = `${origin}/api/payu/callback`;
+
+    const hash = computePayURequestHash(
+      {
+        key: payuConfig.key,
+        txnid: payuTxnid,
+        amount: amountStr,
+        productinfo,
+        firstname,
+        email: emailForPayU,
+        udf1: orderId,
+      },
+      payuConfig.salt
+    );
+
+    payuPayload = {
+      actionUrl: payuConfig.actionUrl,
+      fields: {
+        key: payuConfig.key,
+        txnid: payuTxnid,
+        amount: amountStr,
+        productinfo,
+        firstname,
+        email: emailForPayU,
+        phone: customerPhone,
+        surl: callbackUrl,
+        furl: callbackUrl,
+        udf1: orderId,
+        hash,
+      },
+    };
+  }
+
   // Persist order row BEFORE returning to browser so payment capture can never be lost
   const { error: insertOrderErr } = await supabase.from("orders").insert({
     id: orderId,
@@ -361,6 +425,8 @@ export async function POST(request: Request) {
     notes: body.notes?.trim() || null,
     razorpay_order_id: razorpayOrder?.orderId ?? null,
     razorpay_payment_id: null,
+    payu_txnid: payuTxnid,
+    payu_mihpayid: null,
   });
 
   if (insertOrderErr) {
@@ -415,9 +481,12 @@ export async function POST(request: Request) {
       notes: body.notes?.trim() || undefined,
       razorpay_order_id: razorpayOrder?.orderId ?? null,
       razorpay_payment_id: null,
+      payu_txnid: payuTxnid,
+      payu_mihpayid: null,
       items: validatedItems,
       created_at: new Date().toISOString(),
     },
-    razorpayOrder,
+    razorpay: razorpayOrder,
+    payu: payuPayload,
   });
 }

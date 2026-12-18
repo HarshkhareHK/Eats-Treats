@@ -1,8 +1,9 @@
 "use client";
 
-import { use } from "react";
+import { use, useEffect } from "react";
 import Link from "next/link";
 import { Check, ChefHat, MapPin, Package, Truck } from "lucide-react";
+import { useCart } from "@/context/CartContext";
 import { useStore } from "@/context/StoreContext";
 import { formatINR } from "@/lib/mock-data";
 import type { OrderStatus } from "@/types/database";
@@ -21,7 +22,16 @@ export default function OrderTrackingPage({
 }) {
   const { id } = use(params);
   const { getOrderById, authUser } = useStore();
+  const { clearCart } = useCart();
   const order = getOrderById(id);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("clearCart") === "1") {
+      clearCart();
+    }
+  }, [clearCart]);
 
   if (!order) {
     return (

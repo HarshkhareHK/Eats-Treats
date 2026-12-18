@@ -37,6 +37,7 @@ const UPI_APPS: Record<UpiAppKey, { label: string; shortLabel: string }> = {
 // Razorpay is active only when a public key id is configured. Without it, the
 // checkout gracefully falls back to the manual UPI QR flow below.
 const RAZORPAY_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID);
+const PAYU_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_PAYU_KEY);
 
 type RazorpaySuccess = {
   razorpay_order_id: string;
@@ -109,6 +110,15 @@ export default function CheckoutPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const paymentHandledRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const payuError = params.get("payu_error");
+    if (payuError) {
+      setError(payuError);
+    }
+  }, []);
 
   useEffect(() => {
     if (!authUser) return;
@@ -234,6 +244,8 @@ export default function CheckoutPage() {
     const onlineTag =
       paymentMethod === "cod"
         ? ""
+        : paymentMethod === "payu"
+        ? "Online (PayU)"
         : payViaRazorpay
         ? "Online (Razorpay)"
         : `Online (${UPI_APPS[upiApp].shortLabel})`;
@@ -265,6 +277,7 @@ export default function CheckoutPage() {
           notes: combinedNotes || undefined,
           items: items.map((ci) => ({
             menuItemId: ci.item.id,
+            item: { id: ci.item.id, name: ci.item.name },
             quantity: ci.quantity,
             selectedOptions: ci.selectedOptions,
             selectedAddons: ci.selectedAddons,
@@ -284,6 +297,8 @@ export default function CheckoutPage() {
           payment_status: "pending" | "paid";
           razorpay_order_id?: string | null;
           razorpay_payment_id?: string | null;
+          payu_txnid?: string | null;
+          payu_mihpayid?: string | null;
           subtotal_paise: number;
           discount_paise: number;
           delivery_fee_paise: number;
@@ -303,6 +318,10 @@ export default function CheckoutPage() {
           currency: string;
           keyId: string;
         } | null;
+        payu?: {
+          actionUrl: string;
+          fields: Record<string, string>;
+        } | null;
         error?: string;
       };
       if (!res.ok || !data.order) {
@@ -313,8 +332,51 @@ export default function CheckoutPage() {
         items,
       };
       upsertOrderInState(hydratedOrder);
-      return { order: hydratedOrder, razorpay: data.razorpay ?? null };
+      return {
+        order: hydratedOrder,
+        razorpay: data.razorpay ?? null,
+        payu: data.payu ?? null,
+      };
     };
+
+    // PayU Hosted Checkout flow: persist order server-side, then POST signed form to PayU.
+    if (paymentMethod === "payu") {
+      if (!PAYU_CONFIGURED) {
+        setError(
+          "PayU is not configured yet. Add NEXT_PUBLIC_PAYU_KEY and PAYU_MERCHANT_SALT in .env.local."
+        );
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const { payu } = await createOrderServerSide();
+        if (!payu?.actionUrl || !payu.fields) {
+          setError("Could not start PayU checkout. Please try again.");
+          setSubmitting(false);
+          return;
+        }
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = payu.actionUrl;
+        for (const [k, v] of Object.entries(payu.fields)) {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = k;
+          input.value = v;
+          form.appendChild(input);
+        }
+        document.body.appendChild(form);
+        form.submit();
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Something went wrong while starting PayU payment."
+        );
+        setSubmitting(false);
+      }
+      return;
+    }
 
     // Cash on delivery (or online fallback without Razorpay) — persist & redirect.
     if (!payViaRazorpay) {
@@ -597,7 +659,7 @@ export default function CheckoutPage() {
             <h2 className="font-display text-lg font-bold text-white">
               3. Payment Method
             </h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <button
                 type="button"
                 onClick={() => setPaymentMethod("gpay")}
@@ -612,6 +674,24 @@ export default function CheckoutPage() {
                   <p className="text-sm font-bold">Online Payment</p>
                   <p className="text-[11px] text-stone-400">
                     GPay, Paytm, PhonePe (UPI)
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("payu")}
+                className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition ${
+                  paymentMethod === "payu"
+                    ? "border-[#FF5500] bg-[#FF5500]/15 text-white"
+                    : "border-white/10 bg-black/40 text-stone-400"
+                }`}
+              >
+                <Smartphone className="h-5 w-5 shrink-0 text-sky-400" />
+                <div>
+                  <p className="text-sm font-bold">PayU</p>
+                  <p className="text-[11px] text-stone-400">
+                    UPI, Cards, NetBanking
                   </p>
                 </div>
               </button>
@@ -634,6 +714,22 @@ export default function CheckoutPage() {
                 </div>
               </button>
             </div>
+
+            {paymentMethod === "payu" && (
+              <div className="mt-5 flex items-start gap-3 rounded-2xl border border-white/10 bg-black/40 p-4 sm:p-5">
+                <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-sky-400" />
+                <div className="text-xs">
+                  <p className="text-sm font-bold text-white">
+                    Secure payment via PayU
+                  </p>
+                  <p className="mt-1 text-stone-400">
+                    {PAYU_CONFIGURED
+                      ? `Tap “Place Order” to pay ${formatINR(totalPaise)} on PayU Hosted Checkout using UPI, cards, net banking, or wallets.`
+                      : "Add NEXT_PUBLIC_PAYU_KEY and PAYU_MERCHANT_SALT to .env.local to enable PayU test/live checkout."}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {paymentMethod === "gpay" && payViaRazorpay && (
               <div className="mt-5 flex items-start gap-3 rounded-2xl border border-white/10 bg-black/40 p-4 sm:p-5">

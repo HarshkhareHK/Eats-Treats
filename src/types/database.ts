@@ -7,7 +7,7 @@ export type OrderStatus =
 
 export type DietaryType = "veg" | "non-veg" | "vegan";
 export type FulfillmentType = "delivery" | "pickup";
-export type PaymentMethod = "gpay" | "razorpay" | "cod";
+export type PaymentMethod = "gpay" | "razorpay" | "payu" | "cod";
 export type UserRole = "customer" | "admin";
 
 export interface CustomizationChoice {
@@ -116,6 +116,8 @@ export interface OrderRecord {
   notes?: string;
   razorpay_order_id?: string | null;
   razorpay_payment_id?: string | null;
+  payu_txnid?: string | null;
+  payu_mihpayid?: string | null;
   items: CartItem[];
   created_at: string;
 }
