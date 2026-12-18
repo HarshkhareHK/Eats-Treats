@@ -7,7 +7,7 @@ export type OrderStatus =
 
 export type DietaryType = "veg" | "non-veg" | "vegan";
 export type FulfillmentType = "delivery" | "pickup";
-export type PaymentMethod = "gpay" | "cod";
+export type PaymentMethod = "gpay" | "razorpay" | "cod";
 export type UserRole = "customer" | "admin";
 
 export interface CustomizationChoice {
