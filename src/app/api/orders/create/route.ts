@@ -366,9 +366,10 @@ export async function POST(request: Request) {
 
     payuTxnid = orderNumber;
     const amountStr = (totalPaise / 100).toFixed(2);
-    const productinfo = `Eats&Treats Order ${orderNumber}`;
-    const firstname = customerName.split(" ")[0] || customerName;
+    const productinfo = `Eats and Treats Order ${orderNumber}`;
+    const firstname = (customerName.split(" ")[0] || customerName).replace(/[^a-zA-Z0-9 ]/g, "") || "Customer";
     const emailForPayU = customerEmail || "customer@eatsandtreats.in";
+    const phoneForPayU = customerPhone.replace(/\D/g, "").slice(-10) || "9999999999";
     const callbackUrl = `${origin}/api/payu/callback`;
 
     const hash = computePayURequestHash(
@@ -393,7 +394,7 @@ export async function POST(request: Request) {
         productinfo,
         firstname,
         email: emailForPayU,
-        phone: customerPhone,
+        phone: phoneForPayU,
         surl: callbackUrl,
         furl: callbackUrl,
         udf1: orderId,
