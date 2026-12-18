@@ -113,10 +113,21 @@ export default function AdminPage() {
     setDishModelUrl("");
   };
 
+  const [promoError, setPromoError] = useState("");
+
   const handleAddPromo = (e: FormEvent) => {
     e.preventDefault();
+    setPromoError("");
     if (!promoCodeInput.trim()) return;
-    const rawVal = Number(promoVal) || 10;
+    const rawVal = Number(promoVal);
+    if (!Number.isFinite(rawVal) || rawVal <= 0) {
+      setPromoError("Enter a discount value greater than zero.");
+      return;
+    }
+    if (promoType === "percent" && rawVal > 100) {
+      setPromoError("Percentage discount cannot exceed 100%.");
+      return;
+    }
     upsertPromoCode({
       code: promoCodeInput.trim().toUpperCase(),
       discount_type: promoType,
@@ -510,6 +521,12 @@ export default function AdminPage() {
                 Add
               </button>
             </form>
+
+            {promoError && (
+              <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                {promoError}
+              </p>
+            )}
 
             <div className="space-y-2">
               {promoCodes.map((p) => (

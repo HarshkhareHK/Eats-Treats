@@ -34,6 +34,52 @@ const UPI_APPS: Record<UpiAppKey, { label: string; shortLabel: string }> = {
   phonepe: { label: "PhonePe", shortLabel: "PhonePe" },
 };
 
+// Razorpay is active only when a public key id is configured. Without it, the
+// checkout gracefully falls back to the manual UPI QR flow below.
+const RAZORPAY_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID);
+
+type RazorpaySuccess = {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+};
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  order_id: string;
+  name: string;
+  description?: string;
+  prefill?: { name?: string; email?: string; contact?: string };
+  theme?: { color?: string };
+  handler: (response: RazorpaySuccess) => void;
+  modal?: { ondismiss?: () => void };
+}
+
+interface RazorpayInstance {
+  open: () => void;
+  on: (event: string, cb: (...args: unknown[]) => void) => void;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: RazorpayOptions) => RazorpayInstance;
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") return resolve(false);
+    if (window.Razorpay) return resolve(true);
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
   const {
@@ -121,12 +167,49 @@ export default function CheckoutPage() {
     );
   }
 
+  if (!authUser) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-20 text-center">
+        <div className="rounded-3xl border border-white/10 bg-[#151519] p-8">
+          <h1 className="font-display text-3xl font-extrabold text-white">
+            Sign in to continue
+          </h1>
+          <p className="mt-2 text-sm text-stone-400">
+            Please sign in or create an account to place your order and track
+            live kitchen updates. Your cart items are saved.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/login?next=/checkout"
+              className="rounded-xl bg-[#FF5500] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#ff6a1f]"
+            >
+              Sign In / Register
+            </Link>
+            <Link
+              href="/#menu"
+              className="rounded-xl border border-white/15 bg-white/5 px-6 py-3 text-sm font-semibold text-white transition hover:border-[#FF5500]"
+            >
+              Back to Menu
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const belowMinOrder =
     fulfillmentType === "delivery" && subtotalPaise < settings.min_order_paise;
 
-  const handleSubmit = (e: FormEvent) => {
+  const payViaRazorpay = paymentMethod === "gpay" && RAZORPAY_CONFIGURED;
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (!authUser) {
+      setError("Please sign in before placing an order.");
+      return;
+    }
 
     if (!settings.is_open) {
       setError("The kitchen is currently closed for new orders.");
@@ -147,24 +230,22 @@ export default function CheckoutPage() {
       return;
     }
 
-    const combinedNotes = [
-      notes.trim(),
-      paymentMethod === "gpay"
-        ? `Online (${UPI_APPS[upiApp].shortLabel})`
-        : "",
-    ]
-      .filter(Boolean)
-      .join(" | ");
+    const onlineTag =
+      paymentMethod === "cod"
+        ? ""
+        : payViaRazorpay
+        ? "Online (Razorpay)"
+        : `Online (${UPI_APPS[upiApp].shortLabel})`;
 
-    setSubmitting(true);
-    const created = placeOrder({
+    const combinedNotes = [notes.trim(), onlineTag].filter(Boolean).join(" | ");
+
+    const basePayload = {
       fulfillment_type: fulfillmentType,
       scheduled_slot:
         fulfillmentType === "delivery"
           ? `ASAP (${settings.estimated_delivery_minutes} min)`
           : scheduledSlot,
       payment_method: paymentMethod,
-      payment_status: "pending",
       subtotal_paise: subtotalPaise,
       discount_paise: discountPaise,
       delivery_fee_paise: deliveryFeePaise,
@@ -180,10 +261,119 @@ export default function CheckoutPage() {
           : "Self Pickup — Eats&Treats, Connaught Place, Delhi",
       notes: combinedNotes || undefined,
       items,
-    });
+    };
 
-    clearCart();
-    router.push(`/orders/${created.id}`);
+    const finalizeOrder = (
+      extra: {
+        payment_status: "pending" | "paid";
+        id?: string;
+        order_number?: string;
+        razorpay_order_id?: string;
+        razorpay_payment_id?: string;
+      }
+    ) => {
+      const created = placeOrder({ ...basePayload, ...extra });
+      clearCart();
+      router.push(`/orders/${created.id}`);
+    };
+
+    // Cash on delivery (or online fallback without Razorpay) — place immediately.
+    if (!payViaRazorpay) {
+      setSubmitting(true);
+      finalizeOrder({ payment_status: "pending" });
+      return;
+    }
+
+    // Real Razorpay payment flow.
+    setSubmitting(true);
+    try {
+      const scriptReady = await loadRazorpayScript();
+      if (!scriptReady || !window.Razorpay) {
+        setError("Could not load the payment gateway. Please try again.");
+        setSubmitting(false);
+        return;
+      }
+
+      const orderId =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `ord-${Date.now()}`;
+      const orderNumber = `ET-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      const res = await fetch("/api/razorpay/order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amountPaise: totalPaise,
+          receipt: orderNumber,
+          orderNumber,
+        }),
+      });
+      const data = (await res.json()) as {
+        orderId?: string;
+        amount?: number;
+        currency?: string;
+        keyId?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.orderId || !data.keyId) {
+        setError(data.error || "Could not start the payment. Please try again.");
+        setSubmitting(false);
+        return;
+      }
+
+      const rzp = new window.Razorpay({
+        key: data.keyId,
+        amount: data.amount ?? totalPaise,
+        currency: data.currency ?? "INR",
+        order_id: data.orderId,
+        name: gpayMerchantName,
+        description: "Eats&Treats Order",
+        prefill: {
+          name: customerName.trim(),
+          email: customerEmail.trim() || undefined,
+          contact: customerPhone.trim(),
+        },
+        theme: { color: "#FF5500" },
+        handler: async (response: RazorpaySuccess) => {
+          try {
+            const verifyRes = await fetch("/api/razorpay/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(response),
+            });
+            const verifyData = (await verifyRes.json()) as { verified?: boolean };
+            if (verifyData.verified) {
+              finalizeOrder({
+                payment_status: "paid",
+                id: orderId,
+                order_number: orderNumber,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+              });
+            } else {
+              setError(
+                "Payment could not be verified. If money was deducted it will be refunded — please contact us."
+              );
+              setSubmitting(false);
+            }
+          } catch {
+            setError("Payment verification failed. Please contact support.");
+            setSubmitting(false);
+          }
+        },
+        modal: { ondismiss: () => setSubmitting(false) },
+      });
+      rzp.on("payment.failed", () => {
+        setError("Payment failed or was cancelled. Please try again.");
+        setSubmitting(false);
+      });
+      rzp.open();
+    } catch {
+      setError("Something went wrong while starting the payment.");
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -192,7 +382,7 @@ export default function CheckoutPage() {
         Checkout
       </h1>
       <p className="mt-1 text-sm text-stone-400">
-        Guest checkout enabled — no account required.
+        Ordering as <span className="font-semibold text-white">{authUser.name}</span>
       </p>
 
       <form
@@ -389,7 +579,23 @@ export default function CheckoutPage() {
               </button>
             </div>
 
-            {paymentMethod === "gpay" && (
+            {paymentMethod === "gpay" && payViaRazorpay && (
+              <div className="mt-5 flex items-start gap-3 rounded-2xl border border-white/10 bg-black/40 p-4 sm:p-5">
+                <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+                <div className="text-xs">
+                  <p className="text-sm font-bold text-white">
+                    Secure payment via Razorpay
+                  </p>
+                  <p className="mt-1 text-stone-400">
+                    Tap “Place Order” to pay {formatINR(totalPaise)} using UPI
+                    (GPay, PhonePe, Paytm), cards, net banking or wallets. Your
+                    payment is verified before the order is confirmed.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {paymentMethod === "gpay" && !payViaRazorpay && (
               <div className="mt-5 rounded-2xl border border-white/10 bg-black/40 p-4 sm:p-5">
                 <div className="flex flex-col items-center gap-5 sm:flex-row">
                   <div className="shrink-0 rounded-xl border border-black/10 bg-white p-2.5">

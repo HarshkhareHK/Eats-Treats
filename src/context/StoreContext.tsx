@@ -64,7 +64,12 @@ interface StoreContextValue {
   toggleItemAvailability: (itemId: string) => void;
   upsertMenuItem: (item: MenuItem) => void;
   upsertPromoCode: (promo: PromoCode) => void;
-  placeOrder: (order: Omit<OrderRecord, "id" | "order_number" | "created_at" | "status">) => OrderRecord;
+  placeOrder: (
+    order: Omit<OrderRecord, "id" | "order_number" | "created_at" | "status"> & {
+      id?: string;
+      order_number?: string;
+    }
+  ) => OrderRecord;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   getOrderById: (idOrNumber: string) => OrderRecord | undefined;
 }
@@ -441,17 +446,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const placeOrder = useCallback(
     (
-      payload: Omit<OrderRecord, "id" | "order_number" | "created_at" | "status">
+      payload: Omit<OrderRecord, "id" | "order_number" | "created_at" | "status"> & {
+        id?: string;
+        order_number?: string;
+      }
     ): OrderRecord => {
       const randomNum = Math.floor(1000 + Math.random() * 9000);
       const orderId =
-        typeof crypto !== "undefined" && "randomUUID" in crypto
+        payload.id ??
+        (typeof crypto !== "undefined" && "randomUUID" in crypto
           ? crypto.randomUUID()
-          : `ord-${Date.now()}`;
+          : `ord-${Date.now()}`);
       const newOrder: OrderRecord = {
         ...payload,
         id: orderId,
-        order_number: `ET-${randomNum}`,
+        order_number: payload.order_number ?? `ET-${randomNum}`,
         status: "received",
         created_at: new Date().toISOString(),
       };
@@ -471,6 +480,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               scheduled_slot: newOrder.scheduled_slot,
               payment_method: newOrder.payment_method,
               payment_status: newOrder.payment_status,
+              razorpay_order_id: newOrder.razorpay_order_id ?? null,
+              razorpay_payment_id: newOrder.razorpay_payment_id ?? null,
               status: newOrder.status,
               subtotal_paise: newOrder.subtotal_paise,
               discount_paise: newOrder.discount_paise,
@@ -683,7 +694,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         });
         return { ok: true };
       }
+      // Demo-only fallback when Supabase is not configured. Disabled in
+      // production builds so hardcoded credentials never ship live.
       if (
+        process.env.NODE_ENV !== "production" &&
         cleanEmail === "admin@eatsandtreats.in" &&
         password === "admin123"
       ) {
@@ -696,7 +710,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       return {
         ok: false,
-        error: "Invalid admin credentials. Demo: admin@eatsandtreats.in / admin123",
+        error: "Invalid admin credentials.",
       };
     },
     [supabase]

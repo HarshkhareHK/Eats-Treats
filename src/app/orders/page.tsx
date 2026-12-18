@@ -14,7 +14,14 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export default function OrdersPage() {
-  const { orders } = useStore();
+  const { orders, authUser } = useStore();
+
+  // Signed-in customers see only their own orders; admins (and the local
+  // guest session) see everything already scoped by Supabase RLS.
+  const visibleOrders =
+    authUser && authUser.role !== "admin"
+      ? orders.filter((order) => order.customer_email === authUser.email)
+      : orders;
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-12">
@@ -26,7 +33,7 @@ export default function OrdersPage() {
       </p>
 
       <div className="mt-8 space-y-4">
-        {orders.map((order) => (
+        {visibleOrders.map((order) => (
           <Link
             key={order.id}
             href={`/orders/${order.id}`}

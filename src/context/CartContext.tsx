@@ -62,6 +62,7 @@ function computeUnitPrice(
 }
 
 const CART_STORAGE_KEY = "eats_treats_cart_v1";
+const CART_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24h — avoid rehydrating stale prices/promos
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const { settings, promoCodes } = useStore();
@@ -80,10 +81,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
           items?: CartItem[];
           fulfillmentType?: FulfillmentType;
           appliedPromoCode?: string | null;
+          savedAt?: number;
         };
-        if (Array.isArray(parsed.items)) setItems(parsed.items);
-        if (parsed.fulfillmentType) setFulfillmentType(parsed.fulfillmentType);
-        if (parsed.appliedPromoCode) setAppliedPromoCode(parsed.appliedPromoCode);
+        const isStale =
+          typeof parsed.savedAt === "number" &&
+          Date.now() - parsed.savedAt > CART_MAX_AGE_MS;
+        if (isStale) {
+          localStorage.removeItem(CART_STORAGE_KEY);
+        } else {
+          if (Array.isArray(parsed.items)) setItems(parsed.items);
+          if (parsed.fulfillmentType) setFulfillmentType(parsed.fulfillmentType);
+          if (parsed.appliedPromoCode) setAppliedPromoCode(parsed.appliedPromoCode);
+        }
       }
     } catch {
       // Ignore malformed storage
@@ -97,7 +106,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem(
         CART_STORAGE_KEY,
-        JSON.stringify({ items, fulfillmentType, appliedPromoCode })
+        JSON.stringify({
+          items,
+          fulfillmentType,
+          appliedPromoCode,
+          savedAt: Date.now(),
+        })
       );
     } catch {
       // Ignore storage quota errors

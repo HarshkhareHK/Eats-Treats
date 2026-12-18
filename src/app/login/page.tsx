@@ -25,6 +25,12 @@ export default function LoginPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
+
+    if (mode === "register" && password.trim().length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+
     setLoading(true);
     try {
       const res =
@@ -35,7 +41,15 @@ export default function LoginPage() {
         setError(res.error ?? "Authentication failed.");
         return;
       }
-      router.push("/");
+      const nextParam =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("next")
+          : null;
+      const safeNext =
+        nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+          ? nextParam
+          : "/";
+      router.push(safeNext);
     } finally {
       setLoading(false);
     }
@@ -213,6 +227,7 @@ export default function LoginPage() {
                 <input
                   type="password"
                   required
+                  minLength={mode === "register" ? 8 : undefined}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"

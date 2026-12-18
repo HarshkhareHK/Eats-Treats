@@ -113,6 +113,8 @@ export interface OrderRecord {
   customer_email?: string;
   delivery_address?: string;
   notes?: string;
+  razorpay_order_id?: string | null;
+  razorpay_payment_id?: string | null;
   items: CartItem[];
   created_at: string;
 }
