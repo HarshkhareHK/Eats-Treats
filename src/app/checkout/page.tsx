@@ -72,7 +72,7 @@ export default function CheckoutPage() {
   }, [authUser]);
 
   const gpayUpiId =
-    process.env.NEXT_PUBLIC_GPAY_UPI_ID || "eatsandtreats@okicici";
+    process.env.NEXT_PUBLIC_GPAY_UPI_ID || "harshkharestudent-1@oksbi";
   const gpayMerchantName =
     process.env.NEXT_PUBLIC_GPAY_MERCHANT_NAME || "Eats&Treats Delhi";
 
