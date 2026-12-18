@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -60,13 +61,48 @@ function computeUnitPrice(
   return item.price_paise + optionsDelta + addonsDelta;
 }
 
+const CART_STORAGE_KEY = "eats_treats_cart_v1";
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const { settings, promoCodes } = useStore();
   const [items, setItems] = useState<CartItem[]>([]);
+  const [hydrated, setHydrated] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [fulfillmentType, setFulfillmentType] = useState<FulfillmentType>("delivery");
   const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(CART_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          items?: CartItem[];
+          fulfillmentType?: FulfillmentType;
+          appliedPromoCode?: string | null;
+        };
+        if (Array.isArray(parsed.items)) setItems(parsed.items);
+        if (parsed.fulfillmentType) setFulfillmentType(parsed.fulfillmentType);
+        if (parsed.appliedPromoCode) setAppliedPromoCode(parsed.appliedPromoCode);
+      }
+    } catch {
+      // Ignore malformed storage
+    } finally {
+      setHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(
+        CART_STORAGE_KEY,
+        JSON.stringify({ items, fulfillmentType, appliedPromoCode })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [hydrated, items, fulfillmentType, appliedPromoCode]);
 
   const openCart = useCallback(() => setIsCartOpen(true), []);
   const closeCart = useCallback(() => setIsCartOpen(false), []);
